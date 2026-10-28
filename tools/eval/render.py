@@ -17,7 +17,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # tlcommon (the event schema, the declared side) is board tooling: tools/board.
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "board"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "third-party", "safety-island", "tools", "board"))  # the island's board tools
 import analysis as an  # noqa: E402
 import tlcommon as tl  # noqa: E402
 

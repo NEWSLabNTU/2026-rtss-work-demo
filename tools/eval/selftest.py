@@ -17,14 +17,14 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "board"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "third-party", "safety-island", "tools", "board"))
 import tlcommon as tl  # noqa: E402
 import analysis  # noqa: E402
 import merge  # noqa: E402
 import run_summary  # noqa: E402
 
 
-def selftest(path=os.path.join(HERE, "..", "board", "testdata", "explain.txt")):
+def selftest(path=os.path.join(HERE, "..", "..", "third-party", "safety-island", "tools", "board", "testdata", "explain.txt")):
     rc = tl.selftest(path)
     text = open(path).read()
     rows = tl.parse_explain(text)

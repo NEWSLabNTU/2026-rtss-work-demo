@@ -23,7 +23,7 @@ HPC-loss timeout in the middle of the takeover window. A stalled converter
 still stops the stream, 1.0 s later.
 
 `scenario.py gate` execs the C++ gate, demo/host_ws/src/availability_gate
-(phase8-W16; `just demo-host-ws` builds it), through its gate-rt wrapper
+(phase8-W16; `just l3-host-ws` builds it), through its gate-rt wrapper
 (SCHED_FIFO when the rtprio limit allows). W7's rclpy gate went silent for
 250-1134 ms on a loaded host: its one executor thread rewrote a count file
 every tick and ext4 blocked the truncating close() behind writeback
@@ -144,17 +144,19 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # tlcommon (the event schema, the declared side) is board tooling: tools/board.
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "board"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "third-party", "safety-island", "tools", "board"))  # the island's board tools
 import tlcommon as tl  # noqa: E402
 
-GATE_PID = os.path.join(tl.ROOT, "build/timeline/gate.pid")
+# tl.ROOT is the island (third-party/safety-island); run files live in this repo.
+EVAL_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+GATE_PID = os.path.join(EVAL_ROOT, "build/timeline/gate.pid")
 RAW = "/system/operation_mode/availability_raw"
 AVAIL = "/system/operation_mode/availability"
 ENV = os.environ.get
 
 
 def default_log():
-    return os.path.join(tl.ROOT, "build/timeline/live/scenario.jsonl")
+    return os.path.join(EVAL_ROOT, "build/timeline/live/scenario.jsonl")
 
 
 # ------------------------------------------------------------- the gate ----
@@ -165,7 +167,7 @@ def gate(log):
         prefix = get_package_prefix("availability_gate")
     except (ImportError, PackageNotFoundError):
         sys.exit("scenario: the availability_gate package is not on AMENT_PREFIX_PATH; "
-                 "build the overlay (`just demo-host-ws`) and source scripts/env.sh")
+                 "build the overlay (`just l3-host-ws`) and source it")
     exe = os.path.join(prefix, "lib/availability_gate/gate-rt")
     os.makedirs(os.path.dirname(GATE_PID), exist_ok=True)
     argv = [exe, "--log", log, "--pid-file", GATE_PID, "--ros-args", "--disable-external-lib-logs",
@@ -384,7 +386,7 @@ class Rearm:
 
 def read_odd_polygon(path):
     """The scenario's ODD polygon, read as odd_monitor reads it."""
-    sys.path.insert(0, os.path.join(tl.ROOT, "demo/l3/takeover_demo/takeover_demo"))
+    sys.path.insert(0, os.path.join(EVAL_ROOT, "demo/l3/takeover_demo/takeover_demo"))
     import odd_scenario  # noqa: E402 (no rclpy in it)
     try:
         text, _ = odd_scenario.read_scenario_odd(path)

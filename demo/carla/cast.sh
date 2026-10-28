@@ -88,10 +88,10 @@ echo "cast: recording stopped"
 wait $rb; rc=$?
 
 # a booth image (CONFIG_ISLAND_LED): the LED record against the trace (C5)
-elf=build-board/zephyr/zephyr.elf
+elf=third-party/safety-island/build-board/zephyr/zephyr.elf
 for ((i = 0; i < ${#args[@]} - 1; i++)); do [ "${args[i]}" = --elf ] && elf="${args[i + 1]}"; done
-if [ -s "$dir/island.jsonl" ] && python3 tools/board/led_readout.py --elf "$elf" --dry-run > /dev/null 2>&1; then
-    timeout -s KILL 120 python3 tools/board/led_readout.py --elf "$elf" > "$dir/led.txt" 2>&1
+if [ -s "$dir/island.jsonl" ] && python3 third-party/safety-island/tools/board/led_readout.py --elf "$elf" --dry-run > /dev/null 2>&1; then
+    timeout -s KILL 120 python3 third-party/safety-island/tools/board/led_readout.py --elf "$elf" > "$dir/led.txt" 2>&1
     python3 tools/eval/led_vs_trace.py "$dir" > "$dir/led_vs_trace.md" 2>&1
     echo "cast: $(tail -n1 "$dir/led_vs_trace.md") ($dir/led_vs_trace.md)"
 fi

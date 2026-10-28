@@ -1,0 +1,6 @@
+# The L3 image (demo/l3/container/Dockerfile, context = repo root) copies
+# only these; the island submodule and build trees stay out of the context.
+*
+!demo/l3/
+!demo/host_ws/src/
+!demo/map/

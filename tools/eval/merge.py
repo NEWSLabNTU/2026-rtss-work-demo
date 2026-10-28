@@ -43,7 +43,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 # tlcommon (the event schema, the declared side) is board tooling: tools/board.
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "board"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "third-party", "safety-island", "tools", "board"))  # the island's board tools
 import tlcommon as tl  # noqa: E402
 
 sys.path.insert(0, os.path.join(tl.ROOT, "src/safety_island_tracing"))
@@ -262,7 +262,7 @@ def main():
     w.write("island", "align", t_mono_ns=(first_inject or 0), value=res,
             clock=("native_sim simulated ns since boot" if tr.zephyr.startswith("3.")
                    else f"island cycle counter (zephyr {tr.zephyr})"),
-            trace=os.path.relpath(a.trace, tl.ROOT))
+            trace=os.path.relpath(a.trace, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))))
     lo = (first_inject or 0) - 5_000_000_000
     n = 0
     for r in mk:

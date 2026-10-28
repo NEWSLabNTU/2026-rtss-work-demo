@@ -1,0 +1,53 @@
+# `play_launch check` on every evaluation contract (.github/check-contracts.sh),
+# each against the verdict it is meant to give, and the evaluation tools'
+# selftest. Builds nothing: `check` reads launch files and their contract
+# sidecars; the launch files read the island's parameter files from the
+# third-party/safety-island submodule (top level only, not recursive: the
+# island's own nano-ros submodule is not needed here).
+# play_launch is pinned to the version the island's CI pins.
+name: check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  contracts:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    # ROS 2 Humble userland: the launch parser resolves $(find-pkg-share) and
+    # friends through it, and the wheel is built for jammy (manylinux_2_35).
+    container: ros:humble-ros-base-jammy
+    env:
+      PLAY_LAUNCH_VERSION: "0.20.2"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - name: Check out the island submodule (top level only)
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git submodule update --init --depth 1 third-party/safety-island || git submodule update --init third-party/safety-island
+          git -C third-party/safety-island log --oneline -1
+      - name: Install play_launch ${{ env.PLAY_LAUNCH_VERSION }}
+        run: |
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-pip >/dev/null
+          pip3 install --no-cache-dir "play_launch==${PLAY_LAUNCH_VERSION}"
+          play_launch --version
+      - name: play_launch check, evaluation contracts
+        shell: bash
+        run: |
+          source /opt/ros/humble/setup.bash
+          .github/check-contracts.sh
+      # The timeline draws its declared bars from the checker's `--explain`
+      # table. The board half (the island's tools/board, through the
+      # submodule) parses a captured table; the evaluation half recomputes
+      # every settle and checks merge and the run summary.
+      - name: evaluation tools (tools/eval)
+        shell: bash
+        run: |
+          python3 -m py_compile tools/eval/*.py
+          for s in tools/eval/*.sh; do bash -n "$s"; done
+          python3 tools/eval/selftest.py
