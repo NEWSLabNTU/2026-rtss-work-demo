@@ -11,15 +11,13 @@ default: the sample route's intersection stop lines can hold the planner
 for a long time, which is Autoware behavior, not the island's).
 
 Env: DRIVE_SECS (15), INIT_X/Y/QZ/QW, GOAL_X/Y/QZ/QW.
-Run under an env with ROS 2 Humble + the Autoware msgs sourced. The shared
-demo/cyclonedds.xml (auto participant index, range 120 — what makes this
-participant visible to the multicast-less island) is applied unless
-CYCLONEDDS_URI is already set.
+Run under an env with ROS 2 Humble + the Autoware msgs sourced. As a
+script it was the island's legacy Cyclone demo sequence (retired); here
+`scenario.py run` imports its helpers.
 """
 import os, sys, time, signal, subprocess
 
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # tools/eval/..
-os.environ.setdefault('CYCLONEDDS_URI', 'file://' + os.path.join(_REPO, 'demo', 'cyclonedds.xml'))
 os.environ['RMW_IMPLEMENTATION'] = 'rmw_cyclonedds_cpp'
 os.environ.setdefault('ROS_DOMAIN_ID', '1')
 

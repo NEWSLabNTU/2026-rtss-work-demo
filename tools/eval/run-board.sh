@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # phase8-W17: one traced takeover act with the island off the host -- the
 # board (the demo) or the QEMU island (the rehearsal) -- and the timeline's
-# inputs, into build/timeline/<id>/ exactly as run-native.sh writes them.
+# inputs, into build/timeline/<id>/.
 #
 #   tools/eval/run-board.sh [options] a|b|encore <run-id>
 #
@@ -10,8 +10,8 @@
 #                         --elf under QEMU behind the same gateway config,
 #                         with a monitor socket for the readout (build it with
 #                         just trace-qemu-build). Nothing is flashed.
-#   --elf <zephyr.elf>    default build-board/zephyr/zephyr.elf (board),
-#                         build-qemu-trace/zephyr/zephyr.elf (qemu)
+#   --elf <zephyr.elf>    default third-party/safety-island/build-board/zephyr/zephyr.elf (board),
+#                         third-party/safety-island/build-qemu-trace/... (qemu)
 #   --no-flash            board: the image on the board is --elf already
 #   --keep-link           board: leave the island's link up after the act (the
 #                         gateway, and the router if this run started it),
@@ -95,8 +95,7 @@
 #
 # Env: RB_GATE (the gate command; default `scenario.py gate`, which execs the
 # C++ availability_gate through gate-rt and writes build/timeline/gate.pid as
-# "<pid> <count path>", phase8-W16; needs just l3-host-ws or just
-# demo-host-ws), RB_PROBE,
+# "<pid> <count path>", phase8-W16; needs just l3-host-ws), RB_PROBE,
 # RB_ROUTER_TIMEOUT (90 s),
 # RB_OVERRUN (phase11-S7, encore or b on the board: <ms> or stall, the
 # handler's fault tick overruns; see below), RB_INERT (phase11-S6, b on the
@@ -217,7 +216,10 @@ fi
 [ "$keep_boot" = 1 ] && [ "$late_join" = 1 ] && { echo "run-board: --late-join resets the board; not with --keep-boot" >&2; exit 2; }
 cd "$(dirname "$0")/../.."
 repo="$PWD"
-[ -n "$elf" ] || elf=$([ "$target" = board ] && echo build-board/zephyr/zephyr.elf || echo build-qemu-trace/zephyr/zephyr.elf)
+# The island (images, board tools, trace decoder) is the submodule; its build
+# trees live inside it (`just island::board-build`).
+isl="$repo/third-party/safety-island"
+[ -n "$elf" ] || elf=$([ "$target" = board ] && echo $isl/build-board/zephyr/zephyr.elf || echo $isl/build-qemu-trace/zephyr/zephyr.elf)
 dir="build/timeline/$id"
 out="$dir/island.trace"
 mon="$repo/$dir/qemu-monitor.sock"
@@ -247,7 +249,7 @@ if [ "$sim" = carla ]; then
     # the act; scenario.py re-arms it (attach, no halt): the encore once the
     # ego drives, a and b a few seconds before the ODD exit (SCENARIO_ODD_FILE,
     # the polygon odd_monitor watches; C5 trace margin)
-    [ "$target" = board ] && export SCENARIO_REARM="python3 tools/board/readout.py --target board --elf '$(readlink -f "$elf")' --out /dev/null --rearm-only"
+    [ "$target" = board ] && export SCENARIO_REARM="python3 $isl/tools/board/readout.py --target board --elf '$(readlink -f "$elf")' --out /dev/null --rearm-only"
     [ "$rb_trigger" != button ] && [ "$act" != encore ] && export SCENARIO_ODD_FILE="$xosc"
 fi
 # phase11-S7: RB_OVERRUN=<ms>|stall, the encore with the handler's fault tick
@@ -274,7 +276,7 @@ if [ -n "${RB_OVERRUN:-}" ]; then
     # act that waited for the host's load (p11-ov1: full ~166 s before exit,
     # no island marker of the act). The re-armed window opens at the next
     # availability take, a few seconds before the fault.
-    export SCENARIO_FAULT_CMD="python3 tools/board/readout.py --target board --elf '$(readlink -f "$elf")' --out /dev/null --rearm-only && python3 tools/board/violations.py fault-overrun --elf '$(readlink -f "$elf")' $RB_OVERRUN"
+    export SCENARIO_FAULT_CMD="python3 $isl/tools/board/readout.py --target board --elf '$(readlink -f "$elf")' --out /dev/null --rearm-only && python3 $isl/tools/board/violations.py fault-overrun --elf '$(readlink -f "$elf")' $RB_OVERRUN"
 fi
 # RB_LATE_RETURN=<ms> (1..100), any act on the board: once the vehicle
 # drives, before the fault, the act writes violations.py late-return <ms>
@@ -291,7 +293,7 @@ if [ -n "${RB_LATE_RETURN:-}" ]; then
     fi
     case "$RB_LATE_RETURN" in [1-9]|[1-9][0-9]|100) ;;
         *) echo "run-board: RB_LATE_RETURN is <ms> (1..100)" >&2; exit 2;; esac
-    export SCENARIO_LATE_CMD="python3 tools/board/violations.py late-return --elf '$(readlink -f "$elf")' $RB_LATE_RETURN"
+    export SCENARIO_LATE_CMD="python3 $isl/tools/board/violations.py late-return --elf '$(readlink -f "$elf")' $RB_LATE_RETURN"
 fi
 # phase11-S6: RB_INERT=1, act b with a comfortable stop that does not
 # decelerate (violations.py comfortable-inert, written by the act like
@@ -303,10 +305,10 @@ if [ -n "${RB_INERT:-}" ]; then
     [ "$act" = b ] || { echo "run-board: RB_INERT is for act b" >&2; exit 2; }
     [ "$target" = board ] || { echo "run-board: RB_INERT is for the board" >&2; exit 2; }
     [ -z "${RB_OVERRUN:-}" ] || { echo "run-board: RB_INERT and RB_OVERRUN are separate acts" >&2; exit 2; }
-    export SCENARIO_FAULT_CMD="python3 tools/board/readout.py --target board --elf '$(readlink -f "$elf")' --out /dev/null --rearm-only && python3 tools/board/violations.py comfortable-inert --elf '$(readlink -f "$elf")'"
+    export SCENARIO_FAULT_CMD="python3 $isl/tools/board/readout.py --target board --elf '$(readlink -f "$elf")' --out /dev/null --rearm-only && python3 $isl/tools/board/violations.py comfortable-inert --elf '$(readlink -f "$elf")'"
 fi
 : "${RB_GATE:=python3 tools/eval/scenario.py gate --log $dir/gate.jsonl}"
-: "${RB_PROBE:=python3 tools/board/probe.py --out $dir/probe.jsonl}"
+: "${RB_PROBE:=python3 $isl/tools/board/probe.py --out $dir/probe.jsonl}"
 : "${RB_ACT:=python3 tools/eval/scenario.py run $act --log $dir/scenario.jsonl}"
 started_router=0
 pids=()
@@ -327,7 +329,7 @@ bg() {  # bg <log> <cmd...>: a background job in its own process group
     pids+=($!)
     echo "   started pid $! -> $log"
 }
-# the host overlay: RB_HOST_WS, else just l3-host-ws's, else demo-host-ws's
+# the host overlay: RB_HOST_WS, else just l3-host-ws's, else demo/host_ws/install
 host_ws() {
     local ws
     if [ -n "${RB_HOST_WS:-}" ]; then ws="$RB_HOST_WS"
@@ -339,7 +341,7 @@ export -f host_ws
 # domain 10, a clean environment (see the head of this file).
 l3() {
     # the overlay that carries the C++ availability gate (phase8-W16), which
-    # `scenario.py gate` execs: just l3-host-ws, else just demo-host-ws
+    # `scenario.py gate` execs: just l3-host-ws, else demo/host_ws/install
     local ws; ws="$(host_ws)" || ws=/nonexistent
     env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.local/bin \
         ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-10}" L3_WS="$ws" \
@@ -513,13 +515,13 @@ preflight() {
     step "0. preflight"
     if [ "$dry" = 1 ]; then
         echo "   [dry-run] host overlay, model freshness, no sai-l3 container, the probe free," \
-             "the tty free (scripts/tty-holders.sh, ${fuser_to} s bound), 1-min load <= $load_max (wait ${load_wait} s)"
+             "the tty free (third-party/safety-island/scripts/tty-holders.sh, ${fuser_to} s bound), 1-min load <= $load_max (wait ${load_wait} s)"
         return 0
     fi
     local ws; ws="$(host_ws)" || { refuse "no host overlay: $ws/setup.bash missing -- run \`just l3-host-ws\`"; return 1; }
     echo "   host overlay $ws"
     local m
-    m="$(timeout 60 python3 -c 'import sys; sys.path.insert(0, "tools/board"); import tlcommon as tl; tl.load_model()' 2>&1)" \
+    m="$(timeout 60 python3 -c 'import sys; sys.path.insert(0, "third-party/safety-island/tools/board"); import tlcommon as tl; tl.load_model()' 2>&1)" \
         || { refuse "${m##*$'\n'}"; return 1; }
     echo "   the model is fresh against its inputs"
     local c rc
@@ -551,7 +553,7 @@ preflight() {
         local h
         # not fuser: it stat()s every open file and hung over 10 min behind a
         # filesystem walk on the sshfs NAS (C6, demo/carla/README.md trap 19)
-        h="$(timeout "$fuser_to" scripts/tty-holders.sh "$tty")"; rc=$?
+        h="$(timeout "$fuser_to" "$isl/scripts/tty-holders.sh" "$tty")"; rc=$?
         [ "$rc" != 124 ] || { refuse "the holder check on $tty took over ${fuser_to} s (host /proc busy?)"; return 1; }
         if [ "$keep_boot" = 1 ]; then
             # phase9-W2: the tty is the kept gateway's, and only its
@@ -642,10 +644,10 @@ if [ "$keep_boot" = 1 ]; then
     # previous act's teardown stopped Autoware and the gate, so the re-armed
     # window opens when this act's availability stream starts.
     echo "   keep-boot: no reset; re-arming the trace window"
-    if [ "$dry" = 1 ]; then echo "   [dry-run] python3 tools/board/readout.py --target board --elf $elf --out $out --rearm-only"
+    if [ "$dry" = 1 ]; then echo "   [dry-run] python3 $isl/tools/board/readout.py --target board --elf $elf --out $out --rearm-only"
     else
         # bounded: a pyocd that never exits holds the probe (c4-e1, scenario.py's re-arm)
-        r="$(timeout -s KILL 90 python3 tools/board/readout.py --target board --elf "$elf" --out "$out" --rearm-only 2>&1)"; rc=$?
+        r="$(timeout -s KILL 90 python3 $isl/tools/board/readout.py --target board --elf "$elf" --out "$out" --rearm-only 2>&1)"; rc=$?
         echo "$r" | sed 's/^/   /'
         [ "$rc" = 0 ] || { refuse "the trace window was not re-armed: $(tail -n1 <<< "$r")"; finish_refused; }
         echo "rearm=$(grep -o 're-arm [0-9]* at uptime [0-9]* ms' <<< "$r")" >> "$out.meta"
@@ -830,7 +832,7 @@ fi
 # phase9-U1: the serial counters at the act's start (attach, no halt), so the
 # readout can say which overruns and bad frames fell inside the act
 if [ "$target" = board ] && [ "$dry" != 1 ]; then
-    python3 tools/board/readout.py --target board --elf "$elf" --out "$dir/serial-pre" --serial-only \
+    python3 $isl/tools/board/readout.py --target board --elf "$elf" --out "$dir/serial-pre" --serial-only \
         2>&1 | sed 's/^/   /'
 fi
 if [ "$sim" = carla ]; then
@@ -857,13 +859,13 @@ fi
 step "8. the readout ($target)"
 if [ "$dry" = 1 ] && [ -f "$elf" ]; then
     # harmless and worth doing: resolve every address the read will use
-    python3 tools/board/readout.py --target "$target" --elf "$elf" --out /dev/null --dry-run | sed 's/^/   /'
+    python3 $isl/tools/board/readout.py --target "$target" --elf "$elf" --out /dev/null --dry-run | sed 's/^/   /'
 fi
 if [ "$target" = board ]; then
     # pyocd over SWD, attach mode, the core halted for the read (about 0.2 s)
-    run python3 tools/board/readout.py --target board --elf "$elf" --out "$out" --serial-pre "$dir/serial-pre.json"
+    run python3 $isl/tools/board/readout.py --target board --elf "$elf" --out "$out" --serial-pre "$dir/serial-pre.json"
 else
-    run python3 tools/board/readout.py --target qemu --elf "$elf" --out "$out" --monitor "$mon"
+    run python3 $isl/tools/board/readout.py --target qemu --elf "$elf" --out "$out" --monitor "$mon"
 fi
 trc_read=$?
 
@@ -899,7 +901,7 @@ stale="$(grep -hs STALE "$dir/probe.stdout" "$dir/gate.stdout" | head -n1)"
 void="${void%; }"
 [ -z "$void" ] || echo "$void" > "$dir/void.txt"
 echo "== run $id ($act, $target): act exit $rc; readout exit $trc_read; trace $(stat -c %s "$out" 2>/dev/null || echo 0) B"
-python3 src/safety_island_tracing/island_trace.py check "$out" > "$out.check.txt" 2>&1
+python3 $isl/src/safety_island_tracing/island_trace.py check "$out" > "$out.check.txt" 2>&1
 grep -E "^(ok|FAIL|info) +(window|violations)|trace-check" "$out.check.txt"
 # phase9-W4: the board's own record of runtime contract violations (SWD)
 [ -f "$dir/violations.txt" ] && sed 's/^/   /' "$dir/violations.txt"
@@ -907,12 +909,12 @@ if [ -n "${RB_EXPLAIN:-}" ]; then
     # phase10-B6: the declared budgets of a stated contract (another round's
     # explain.txt), so the table compares with them; the current contract's
     # output is kept beside it
-    python3 -c 'import sys; sys.path.insert(0,"tools/board"); import tlcommon as tl; open(sys.argv[1],"w").write(tl.explain_text())' "$dir/explain.current.txt"
+    python3 -c 'import sys; sys.path.insert(0, "third-party/safety-island/tools/board"); import tlcommon as tl; open(sys.argv[1],"w").write(tl.explain_text())' "$dir/explain.current.txt"
     cp "$RB_EXPLAIN" "$dir/explain.txt"
     echo "   declared budgets from RB_EXPLAIN=$RB_EXPLAIN (this tree's contract: $dir/explain.current.txt)"
     echo "explain=$(readlink -f "$RB_EXPLAIN") sha256=$(sha256sum "$RB_EXPLAIN" | cut -d' ' -f1)" >> "$out.meta"
 else
-python3 -c 'import sys; sys.path.insert(0,"tools/board"); import tlcommon as tl; open(sys.argv[1],"w").write(tl.explain_text())' "$dir/explain.txt"
+python3 -c 'import sys; sys.path.insert(0, "third-party/safety-island/tools/board"); import tlcommon as tl; open(sys.argv[1],"w").write(tl.explain_text())' "$dir/explain.txt"
 fi
 python3 tools/eval/merge.py "$out" "$dir" || echo "merge failed: the plot has host events only"
 python3 tools/eval/render.py "$dir" --table | tee "$dir/table.md"

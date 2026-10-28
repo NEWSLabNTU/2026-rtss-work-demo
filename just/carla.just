@@ -123,7 +123,7 @@ carla-rclcpp:
 #
 # Record one act with the cast dashboard (needs the :3 display). C8
 carla-cast *args:
-    scripts/ienv.sh 'CAST_DISPLAY="{{env("CAST_DISPLAY", ":3")}}" CAST_DIR="{{env("CAST_DIR", "build/casts")}}" demo/carla/cast.sh {{args}}'
+    {{ISLAND}}/scripts/ienv.sh 'cd "{{justfile_directory()}}" && CAST_DISPLAY="{{env("CAST_DISPLAY", ":3")}}" CAST_DIR="{{env("CAST_DIR", "build/casts")}}" demo/carla/cast.sh {{args}}'
 
 # Start the cast's display: TurboVNC :3, 1920x1080, no desktop (only the dashboard draws). C8
 carla-cast-display:

@@ -25,7 +25,7 @@
      command; its 300 ms is a placeholder until it is measured. -->
 <launch>
   <node pkg="autoware_mrm_handler" exec="mrm_handler" name="mrm_handler">
-    <param from="$(dirname)/../../../src/autoware_mrm_handler/config/mrm_handler.param.yaml"/>
+    <param from="$(dirname)/../../../third-party/safety-island/src/autoware_mrm_handler/config/mrm_handler.param.yaml"/>
     <!-- The demo's overrides (decision D4: the comfortable stop is on), and
          the two takeover-request parameters unit W7 adds. -->
     <param name="use_comfortable_stop" value="true"/>
@@ -33,10 +33,10 @@
     <param name="takeover_request_timeout" value="20.0"/>
   </node>
   <node pkg="autoware_mrm_comfortable_stop_operator" exec="mrm_comfortable_stop_operator" name="mrm_comfortable_stop_operator">
-    <param from="$(dirname)/../../../src/autoware_mrm_comfortable_stop_operator/config/mrm_comfortable_stop_operator.param.yaml"/>
+    <param from="$(dirname)/../../../third-party/safety-island/src/autoware_mrm_comfortable_stop_operator/config/mrm_comfortable_stop_operator.param.yaml"/>
   </node>
   <node pkg="autoware_mrm_emergency_stop_operator" exec="mrm_emergency_stop_operator" name="mrm_emergency_stop_operator">
-    <param from="$(dirname)/../../../src/autoware_mrm_emergency_stop_operator/config/mrm_emergency_stop_operator.param.yaml"/>
+    <param from="$(dirname)/../../../third-party/safety-island/src/autoware_mrm_emergency_stop_operator/config/mrm_emergency_stop_operator.param.yaml"/>
   </node>
   <node pkg="availability_gate" exec="gate-rt" name="availability_gate">
     <param name="odd_timeout_s" value="1.0"/>

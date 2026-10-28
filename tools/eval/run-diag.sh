@@ -5,8 +5,8 @@
 #   tools/eval/run-diag.sh [run-board options] [a|b|encore] <run-id>
 #
 # The act defaults to encore (the act section 6 of the phase-9 roadmap
-# measured). The image must be a diag build (`just board-build-diag`, ELF in
-# build-board-diag/zephyr/zephyr.elf, the default --elf here); a plain image
+# measured). The image must be a diag build (`just island::board-build-diag`, ELF in
+# third-party/safety-island/build-board-diag/zephyr/zephyr.elf, the default --elf here); a plain image
 # has no island_spin_diag and spin_diag.py refuses it. Every other option goes
 # to run-board.sh as is (--no-flash, --dry-run, ...).
 #
@@ -19,7 +19,7 @@
 # act-segment count. Then: tools/eval/actseg.py <id> [<id>...].
 set -u
 cd "$(dirname "$0")/../.."
-opts=() elf=build-board-diag/zephyr/zephyr.elf
+opts=() elf=third-party/safety-island/build-board-diag/zephyr/zephyr.elf
 while [ $# -gt 0 ]; do
     case "$1" in
         --elf) elf="$2"; shift 2;;
@@ -31,9 +31,9 @@ while [ $# -gt 0 ]; do
 done
 if [ $# -ge 2 ]; then act="$1"; id="$2"; else act=encore; id="${1:?run id}"; fi
 case "$act" in a|b|encore) ;; *) echo "run-diag: act is a, b or encore" >&2; exit 2;; esac
-[ -f "$elf" ] || { echo "run-diag: no $elf -- just board-build-diag" >&2; exit 1; }
+[ -f "$elf" ] || { echo "run-diag: no $elf -- just island::board-build-diag" >&2; exit 1; }
 dir="build/timeline/$id"
-sd="python3 tools/board/spin_diag.py read --elf $elf"
+sd="python3 third-party/safety-island/tools/board/spin_diag.py read --elf $elf"
 # run-board.sh's default RB_ACT, with the two reads around it
 export RB_ACT="$sd --out $dir/spin-diag-pre; python3 tools/eval/scenario.py run $act --log $dir/scenario.jsonl; rc=\$?; $sd --out $dir/spin-diag-act; exit \$rc"
 mkdir -p "$dir"

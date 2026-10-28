@@ -41,8 +41,8 @@ l3-peer tty=L3_PEER_TTY baud="921600" stock="tcp/127.0.0.1:7447" port="7449" log
     # bounded (phase9-U5). Not fuser: it stat()s every open file of every
     # process, and under a stray filesystem walk over the sshfs NAS it took
     # over 10 min (CARLA demo C6, trap 19; before that over 60 s, section 7,
-    # d12-e3). scripts/tty-holders.sh reads /proc/<pid>/fd with readlink only.
-    holders="$(timeout "${FUSER_TIMEOUT:-10}" scripts/tty-holders.sh "{{tty}}")" && frc=0 || frc=$?
+    # d12-e3). The island's scripts/tty-holders.sh reads /proc/<pid>/fd with readlink only.
+    holders="$(timeout "${FUSER_TIMEOUT:-10}" {{ISLAND}}/scripts/tty-holders.sh "{{tty}}")" && frc=0 || frc=$?
     if [ "$frc" = 124 ]; then
         echo "l3-peer: the holder check on {{tty}} took over ${FUSER_TIMEOUT:-10} s (host /proc busy? see uptime) -- not starting"
         exit 1
@@ -185,10 +185,10 @@ l3-rviz config="/opt/autoware/1.5.0/share/autoware_launch/rviz/autoware.rviz":
 # target instead of tcp:{{host}}:{{port}}, e.g. "cmd:socat - UNIX-CONNECT:<sock>"
 # to reach a router's unix-socket listener (tools/eval/run-board.sh puts
 # the island behind the gateway that way). phase8-W17
-l3-island-qemu elf="build-qemu/zephyr/zephyr.elf" port="7447" secs="60" host="127.0.0.1" monitor="" fwd="":
+l3-island-qemu elf=(ISLAND / "build-qemu/zephyr/zephyr.elf") port="7447" secs="60" host="127.0.0.1" monitor="" fwd="":
     #!/usr/bin/env bash
     set -eo pipefail
-    [ -f "{{elf}}" ] || { echo "l3-island-qemu: no {{elf}} (just qemu-build)"; exit 1; }
+    [ -f "{{elf}}" ] || { echo "l3-island-qemu: no {{elf}} (just island::qemu-build)"; exit 1; }
     qemu_dir="$("{{NROS_ROOT}}/packages/cli/target/release/nros" sdk-path qemu --require --index "{{NROS_ROOT}}/nros-sdk-index.toml" 2>/dev/null || true)"
     qemu="${qemu_dir:+$qemu_dir/bin/}qemu-system-arm"
     mkdir -p build/emulation; log="build/emulation/l3-island-$(date +%Y%m%dT%H%M%S).log"
@@ -200,9 +200,8 @@ l3-island-qemu elf="build-qemu/zephyr/zephyr.elf" port="7447" secs="60" host="12
         ${mon_args[@]+"${mon_args[@]}"} -kernel "{{elf}}" </dev/null 2>&1 | tee "$log" || true
 
 # ---- phase8-W7: the takeover timeline ------------------------------------------
-# tools/eval/README.md. One traced native_sim run, everything at once:
-#   tools/eval/run-native.sh a|b|encore <id>      -> build/timeline/<id>/
-# By hand, one terminal each, into one run directory (default build/timeline/live);
+# tools/eval/README.md. One traced act, everything at once: l3-traced-act
+# below. By hand, one terminal each, into one run directory (default build/timeline/live);
 # Autoware must be launched with
 # operation_mode_availability_topic:=/system/operation_mode/availability_raw:
 #   just l3-scenario gate        the availability gate (the ODD verdict)
@@ -212,12 +211,12 @@ l3-island-qemu elf="build-qemu/zephyr/zephyr.elf" port="7447" secs="60" host="12
 
 # The contract probe and logger: every `when:` topic and the velocity, to JSONL (blocks). phase8-W7
 l3-probe dir="build/timeline/live":
-    bash -c 'source scripts/env.sh >/dev/null 2>&1; exec python3 tools/board/probe.py --out "{{dir}}/probe.jsonl"'
+    bash -c 'source {{ISLAND}}/scripts/env.sh >/dev/null 2>&1; exec python3 {{ISLAND}}/tools/board/probe.py --out "{{dir}}/probe.jsonl"'
 
 # The scenario controller: gate | buttons | press <button> | run a|b|encore. phase8-W7
 l3-scenario cmd="buttons" arg="" dir="build/timeline/live":
     #!/usr/bin/env bash
-    source scripts/env.sh >/dev/null 2>&1
+    source {{ISLAND}}/scripts/env.sh >/dev/null 2>&1
     log="{{dir}}/scenario.jsonl"; [ "{{cmd}}" = gate ] && log="{{dir}}/gate.jsonl"
     exec python3 tools/eval/scenario.py {{cmd}} {{arg}} --log "$log"
 
@@ -231,9 +230,9 @@ l3-timeline dir="build/timeline/live" png="":
 # ---- phase8-W17: one traced act with the island off the host ---------------------
 # tools/eval/run-board.sh: flash, gateway, reset, join, Autoware in the
 # container, gate, probe, the act, the trace read over SWD (or the QEMU
-# monitor), merged and analysed into build/timeline/<id>/ as run-native.sh
-# does. target=qemu runs the same act against the QEMU island (just
-# trace-qemu-build first) and flashes nothing; flags="--dry-run" prints the
+# monitor), merged and analysed into build/timeline/<id>/.
+# target=qemu runs the same act against the QEMU island (just
+# island::trace-qemu-build first) and flashes nothing; flags="--dry-run" prints the
 # steps. The board steps (flash, gateway + reset, SWD readout) are UNTESTED.
 # Run it under the demo lock (flock) when other runs share the host.
 #
@@ -242,12 +241,12 @@ l3-traced-act act id target="board" elf="" flags="":
     tools/eval/run-board.sh --target {{target}} {{ if elf != "" { "--elf " + elf } else { "" } }} {{flags}} {{act}} {{id}}
 
 # ---- phase9-U3: the spin-latency diagnostic, its act runners (tools/eval) ------
-# The diag image itself is core: `just board-build-diag` (tools/diag/).
+# The diag image itself is the island's: `just island::board-build-diag` (its tools/diag/).
 # phase9-U3: the spin-latency diagnostic (docs/tracing.md section 9). One board
-# act on the diag image (`just board-build-diag`) with spin_diag.py read
+# act on the diag image (`just island::board-build-diag`) with spin_diag.py read
 # just before and just after the act, into build/timeline/<id>/
 # (spin-diag-pre.txt, spin-diag-act.txt beside run-board.sh's files). Flashes
-# the diag ELF: flash the normal image back after (`just board-flash`).
+# the diag ELF: flash the normal image back after (`just island::board-flash`).
 # Arguments go to tools/eval/run-diag.sh: [--no-flash] [a|b|encore] <id>.
 #
 # Board: one act on the spin-diag image, the diag read before and after the act.
