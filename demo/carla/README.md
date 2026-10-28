@@ -13,8 +13,8 @@ submodule autoware_carla_bridge (acb).
 | `scenarios/town01_island_encore.xosc` | the encore: the same road, no ODD; at x 285 a CustomCommandAction tells the act "hpc-loss" | C4 |
 | `act_trigger.py` | what that CustomCommandAction runs (`$(env SAI_ACT_TRIGGER)`): one datagram to the act's socket | C4 |
 | `cast_dashboard.py`, `cast.sh` | the proof cast: a 1920x1080 dashboard (CARLA chase view, ODD, takeover request, island MRM with the LED mirrored, map, events) recorded with ffmpeg | C8 |
-| `../../src/zephyr_entry/snippets/island-booth` | the booth image's snippet: `CONFIG_ISLAND_LED=y`, `CONFIG_ISLAND_BUTTONS=y` (`just board-build-booth`) | C5, C6 |
-| `../../tools/board/board_buttons.py` | SW1/SW2 over SWD: the on-site check (`just board-buttons`), injection, and the act's button bridge (`RB_TRIGGER=board`) | C6 |
+| `../../third-party/safety-island/src/zephyr_entry/snippets/island-booth` | the booth image's snippet: `CONFIG_ISLAND_LED=y`, `CONFIG_ISLAND_BUTTONS=y` (`just island::board-build-booth`) | C5, C6 |
+| `../../third-party/safety-island/tools/board/board_buttons.py` | SW1/SW2 over SWD: the on-site check (`just island::board-buttons`), injection, and the act's button bridge (`RB_TRIGGER=board`) | C6 |
 | `../../tools/eval/run-board.sh --sim carla` | one act on the board with CARLA, the scenario side and the ego instead of the L3 container | C3 |
 | `ego-overlay.bash` | what CSB's `just ego-av` sources between Autoware and acb (`EGO_OVERLAY`): the island's overlay and the patched librclcpp | C1 |
 | `island_standin.py` | the island's two always-on outputs, for a run with no island | C1 |
@@ -246,13 +246,13 @@ presses the button itself, after `DRIVE_SECS`).
 ## C5: the booth image (LEDs on)
 
 ```sh
-just board-build-booth     # snippet island-booth (CONFIG_ISLAND_LED=y) -> build-board-booth
+just island::board-build-booth     # snippet island-booth (CONFIG_ISLAND_LED=y) -> build-board-booth
 tools/eval/run-board.sh --sim carla --elf build-board-booth/zephyr/zephyr.elf <act> <id>
 python3 tools/board/led_readout.py --elf build-board-booth/zephyr/zephyr.elf > build/timeline/<id>/led.txt
 python3 tools/eval/led_vs_trace.py build/timeline/<id>
 ```
 
-The gate image (`just board-build`, build-board) has no LED code; the booth
+The gate image (`just island::board-build`, build-board) has no LED code; the booth
 image adds the snippet `src/zephyr_entry/snippets/island-booth` and nothing
 else (FLASH +744 B, DTCM +88 B, ITCM +32 B, SRAM 0; design 3.3). The RGB LED
 follows design 3.2 (green NORMAL, amber blinking takeover requested, amber
@@ -266,7 +266,7 @@ within one handler tick (100 ms).
 
 ## C6: the board's buttons (SW1 take over, SW2 HPC loss)
 
-The booth image (`just board-build-booth`) records the board's two user
+The booth image (`just island::board-build-booth`) records the board's two user
 buttons (`CONFIG_ISLAND_BUTTONS`, `src/zephyr_entry/src/island_buttons.c`;
 design 3.4): SW1 is the driver's takeover, accepted only while the
 island's takeover request is on (amber blinking); SW2 is the encore's HPC
@@ -312,7 +312,7 @@ With the booth image running on the board (any state; no act running,
 the check needs the probe):
 
 ```sh
-just board-buttons          # Ctrl-C to stop
+just island::board-buttons          # Ctrl-C to stop
 ```
 
 It prints every pad edge read straight from the SIUL2 input registers
