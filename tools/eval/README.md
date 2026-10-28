@@ -41,8 +41,8 @@ Humble and the Autoware 1.5.0 messages sourced (the L3 overlay,
 `demo/l3/container/bin/l3-env`); merge.py needs the island's
 `src/safety_island_tracing/island_trace.py`. The declared side needs a
 play_launch that parses rlm v0.1.46 (92043c82 or later: nano-ros's vendored
-pin after PR 1394, or `PLAY_LAUNCH_CHECK=<path>`), and the island's `just sync`
-(`just island::sync`) for the resolved model.
+pin after PR 1394, or `PLAY_LAUNCH_CHECK=<path>`), and the island's `just island::sync`
+for the resolved model.
 
 ## Use
 

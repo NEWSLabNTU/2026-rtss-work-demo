@@ -9,7 +9,7 @@
 #                         gateway on the UART (just l3-peer), reset. qemu: boot
 #                         --elf under QEMU behind the same gateway config,
 #                         with a monitor socket for the readout (build it with
-#                         just trace-qemu-build). Nothing is flashed.
+#                         just island::trace-qemu-build). Nothing is flashed.
 #   --elf <zephyr.elf>    default third-party/safety-island/build-board/zephyr/zephyr.elf (board),
 #                         third-party/safety-island/build-qemu-trace/... (qemu)
 #   --no-flash            board: the image on the board is --elf already

@@ -3,7 +3,7 @@
 
   merge.py <trace> <run_dir> [--zephyr 4.4] [--out <run_dir>/island.jsonl]
 
-The trace is the native_sim dump (`just trace-native`, `ISLTRC01` header), or
+The trace is the native_sim dump (`just island::trace-native`, `ISLTRC01` header), or
 the board's or QEMU's `ram_tracing` as tools/board/readout.py wraps it (the
 same header; a bare read needs `--zephyr 4.4`). Its stamps
 are the island's own clock (native_sim: simulated ns since boot; the board:
