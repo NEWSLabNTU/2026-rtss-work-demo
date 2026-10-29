@@ -223,7 +223,7 @@ neighbouring question with a measurement: what a real allocation of Autoware
 MRM nodes costs in RAM on a real 320 KiB part, with every pool derived from
 the contract rather than hand-maintained.
 
-What it does: finish what island-W3 still owes. Rewrite `docs/nxp-deployment.md`
+What it does: finish what island-W3 still owes. Rewrite `third-party/safety-island/docs/nxp-deployment.md`
 sections 5 and 8 from the current map, including the region report and the
 seventeen largest symbols; correct section 10, which still says the board
 does not fit; and run `just check-knob-delivery`.
@@ -231,7 +231,7 @@ does not fit; and run `just check-knob-delivery`.
 Gate: the region report and the seventeen largest symbols in the document;
 section 10 corrected; `check-knob-delivery` green.
 
-Owns: `docs/nxp-deployment.md`.
+Owns: `third-party/safety-island/docs/nxp-deployment.md`.
 
 Status: landed 2026-09-24, gate two-thirds met. Region report and seventeen
 largest symbols in the document, every row traced to a knob, 94.33% of SRAM
@@ -344,11 +344,11 @@ Gate: the image still links; `check-knob-delivery` no longer reports
 liveliness (`NROS_RESOLVED_NROS_MAX_LIVELINESS` = 58); the remaining red,
 `NROS_DERIVED_SUBSCRIBED_TYPE_BOUNDS` never reaching the resolver, is named
 as upstream and left; the region report before and after is pasted into
-`docs/nxp-deployment.md` section 5 with the delta of 58 tokens versus 32
+`third-party/safety-island/docs/nxp-deployment.md` section 5 with the delta of 58 tokens versus 32
 explained.
 
 Owns: `src/zephyr_entry/boards/mr_canhubk3_s32k344.conf`, `justfile`,
-`docs/nxp-deployment.md` sections 5 and 10 (the two figures).
+`third-party/safety-island/docs/nxp-deployment.md` sections 5 and 10 (the two figures).
 
 Status: landed 2026-09-25 as `607501f`. Liveliness delivered as 58; image
 links at 281,384 B, +416 B, all of it `g_sessions` (26 entries of 16 B);
@@ -390,7 +390,7 @@ Measured on a scratch copy against the W4 binary with all four edits:
 `/mrm_emergency_stop_operator` as `high`, budget still inside 3 s. Then W6's
 "open" column loses three lines.
 
-Owns: `third-party/nano-ros` (the pin), `docs/nxp-deployment.md`, and for
+Owns: `third-party/nano-ros` (the pin), `third-party/safety-island/docs/nxp-deployment.md`, and for
 W8a the island contract.
 
 Status: SPLIT 2026-09-25. W8a, the contract edits, depended only on play_launch

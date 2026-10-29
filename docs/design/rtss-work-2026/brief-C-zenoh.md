@@ -59,7 +59,7 @@ interest in. A unicast face is filtered; a multicast face is not (see 3c/CAN).
   `pkg::msg::dds_::T_`. An unmangled `/` would split the key (issue 0824).
 - Services use the same shape. A queryable is declared at the service key,
   e.g. `10/mrm_handler/describe_parameters/rcl_interfaces::srv::dds_::DescribeParameters_/TypeHashNotSupported`
-  (docs/boot-through.md, iteration 5).
+  (third-party/safety-island/docs/boot-through.md, iteration 5).
 - Every publication carries the rmw attachment: 33 B (int64 sequence number,
   int64 source timestamp, VLE length 16, then a 16-byte GID). With
   `safety-e2e` it is 37 B.
@@ -106,10 +106,10 @@ interest in. A unicast face is filtered; a multicast face is not (see 3c/CAN).
 | zenoh-pico 1.7.x talks to zenoh-c 1.8 over serial | Z_INIT/Z_OPEN both ways; router `New transport opened` | MEASURED (talker example, and the island image 6/6 boots) |
 | host CLI sees a board node and data over serial | `/talker` in `ros2 node list`; `topic echo /chatter` streamed | MEASURED once, flaky 1-in-3 for the talker (README) |
 | island image registers on the router over serial | router log shows `@ros2_lv/10/...` tokens from the board | MEASURED (W7) |
-| the island's nodes stay up | NO. Registration failed at stop_mode_operator's 3rd TRANSIENT_LOCAL publisher (retention pool 2). Every entity was undeclared within 0.25 s; the router expired the link 10 s later. Nodes lived ~0.6 s per boot, too short for a CLI query. | MEASURED (W7, docs/board-facts.md "Z1b") |
+| the island's nodes stay up | NO. Registration failed at stop_mode_operator's 3rd TRANSIENT_LOCAL publisher (retention pool 2). Every entity was undeclared within 0.25 s; the router expired the link 10 s later. Nodes lived ~0.6 s per boot, too short for a CLI query. | MEASURED (W7, third-party/safety-island/docs/board-facts.md "Z1b") |
 | pool fix | TL pool now derived = 5, slot 105 B (nano-ros PR #1311, issue 1498) | MEASURED on QEMU (W8) |
 | full graph visible to rmw_zenoh_cpp 0.1.9 | QEMU mps2-an385 over TCP: 4 nodes, 23 island topics, domain 10 | MEASURED (`build/emulation/qemu-20260925T211712.graph.txt`) |
-| board reaches FirstSpin | NO. The heap needs about 190 KB at FirstSpin against 94 KB on the board. It is the parameter services (24 queryables). | MEASURED on QEMU; board links but is RAM-short (docs/boot-through.md) |
+| board reaches FirstSpin | NO. The heap needs about 190 KB at FirstSpin against 94 KB on the board. It is the parameter services (24 queryables). | MEASURED on QEMU; board links but is RAM-short (third-party/safety-island/docs/boot-through.md) |
 
 So the protocol compatibility of every island entity is proven, but on the
 TCP road. On serial, only the handshake and the token registration are proven,

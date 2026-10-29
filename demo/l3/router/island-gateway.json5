@@ -1,5 +1,5 @@
 // island-gateway.json5 -- rmw_zenohd config for the ISLAND GATEWAY router
-// (phase-8 design D1, brief C option (a'); phase8-W2, docs/serial-link.md).
+// (phase-8 design D1, brief C option (a'); phase8-W2, third-party/safety-island/docs/serial-link.md).
 //
 // The gateway is a second router: it listens on the board's serial line and
 // connects to Autoware's stock router on tcp/7447, so every serial-specific
@@ -30,7 +30,7 @@
 //      soak. With the stock queue the stall came in 2 of 3 direct runs, with
 //      queue 1 / wait 0 after the first sample, and never behind a socat pty
 //      (whose writes never block). 16 x 1500 B absorbs ~260 ms of line at
-//      921,600 before anything waits; docs/serial-link.md has the runs. These
+//      921,600 before anything waits; third-party/safety-island/docs/serial-link.md has the runs. These
 //      two keys are global to this router, so the TCP link to the stock
 //      router gets them too, which costs nothing at loopback rates.
 // Check with:
@@ -883,7 +883,7 @@
   /// token in the domain (2.5 KB for three CLI nodes, ~1 MB estimated for the
   /// planning simulator), and later sends undeclarations for token ids it
   /// never declared to the island. Either one killed the island's zenoh-pico
-  /// read task (docs/serial-link.md). Denying liveliness tokens on egress
+  /// read task (third-party/safety-island/docs/serial-link.md). Denying liveliness tokens on egress
   /// keeps every declaration and undeclaration of a HOST token off the wire.
   /// The island's own tokens are ingress and still reach the host graph, so
   /// `ros2 node list` shows the three island nodes.

@@ -73,10 +73,10 @@ board image still links with tracing on and its region delta stated.
 
 Owns: `src/native_sim_entry/*.conf`, `src/zephyr_entry/boards/*.conf` (the
 tracing block only), a new `src/safety_island_tracing/` (marker generation
-and header), `just/tracing.just`, `docs/tracing.md`.
+and header), `just/tracing.just`, `third-party/safety-island/docs/tracing.md`.
 
 Status: landed 2026-09-25. Details are in
-`docs/tracing.md`.
+`third-party/safety-island/docs/tracing.md`.
 
 - The traced native_sim demo gives `VERDICT: PASS` and `trace-check: PASS`.
   26 of the 31 generated markers fire; the other 5 are unreachable under
@@ -102,9 +102,9 @@ what it measures / what it cannot / cost to run.
 
 Gate: the island boots to its boot report on QEMU with a recipe
 (`just qemu-run`); the Renode and FVP verdicts written down with the command
-that produced each; the table in `docs/emulation.md`.
+that produced each; the table in `third-party/safety-island/docs/emulation.md`.
 
-Owns: a new `src/qemu_entry/`, `just/emulation.just`, `docs/emulation.md`.
+Owns: a new `src/qemu_entry/`, `just/emulation.just`, `third-party/safety-island/docs/emulation.md`.
 
 Status: landed 2026-09-25 (uncommitted), gate met with a failing boot.
 `just qemu-run` boots the QEMU image to its boot report, and it fails on
@@ -112,10 +112,10 @@ entity registration. `just renode-run` runs the unmodified S32K344 board image
 on Renode's S32K3 and fails at the same point. In both, stop_mode_operator's
 create_publisher returns -100 because the transient-local retention pool is 2
 and the island has 5 such publishers. The FVP rung was not run: the nano-ros
-model is AArch64 v8-R and cannot run a Cortex-M image. See docs/emulation.md.
+model is AArch64 v8-R and cannot run a Cortex-M image. See third-party/safety-island/docs/emulation.md.
 
 W8 follow-up (2026-09-25). F1, F2 and F3 are resolved, and the QEMU image
-reaches FirstSpin. See phase7-W8 below and `docs/boot-through.md`.
+reaches FirstSpin. See phase7-W8 below and `third-party/safety-island/docs/boot-through.md`.
 
 ### phase7-W3 - the reaction trace
 
@@ -140,9 +140,9 @@ board so the buffer covers the whole reaction.
 Gate: the timeline figure and its numbers, from a real trace, with the
 rung named; the declared-versus-observed table.
 
-Owns: `docs/reaction-trace.md`, `experiments/reaction-trace/`.
+Owns: `third-party/safety-island/docs/reaction-trace.md`, `experiments/reaction-trace/`.
 
-Status: native_sim half landed 2026-09-25 (`docs/reaction-trace.md`,
+Status: native_sim half landed 2026-09-25 (`third-party/safety-island/docs/reaction-trace.md`,
 `experiments/reaction-trace/`); the board half waits on W6's SWD read.
 Over 7 traces the island stays inside its terms: last availability sample
 to the first braking command at most 607.99 ms of simulated time, against
@@ -176,7 +176,7 @@ Gate: the table; the profile parses (`nros` validates it today, which is all
 anything does with it).
 
 Owns: `src/safety_island_bringup/system.toml` (the `[wcet]` section),
-`docs/wcet.md`.
+`third-party/safety-island/docs/wcet.md`.
 
 Status: waits on W3 for the marker pairs and on W6 for silicon durations.
 
@@ -195,7 +195,7 @@ fixed upstream.
 Gate: the three numbers with their provenance; the "order, not proof"
 sentence kept.
 
-Owns: `docs/wcet.md` (the derivation section), `third-party/nano-ros` (the
+Owns: `third-party/safety-island/docs/wcet.md` (the derivation section), `third-party/nano-ros` (the
 pin, only if an upstream change lands).
 
 Status: waits on W4.
@@ -207,9 +207,9 @@ the island image, the boot report captured on the console, the derived table
 sizes and the trace buffer read over SWD. Z1b onward (network, `ros2 node
 list`, the demo) is blocked by the 100BASE-T1 media converter the kit lacks.
 
-Gate: the two console captures in `docs/board-facts.md`; the buffer read.
+Gate: the two console captures in `third-party/safety-island/docs/board-facts.md`; the buffer read.
 
-Owns: `docs/board-facts.md`, `docs/board-bringup-triage.md` (status lines).
+Owns: `third-party/safety-island/docs/board-facts.md`, `third-party/safety-island/docs/board-bringup-triage.md` (status lines).
 
 Status: Z0 passed 2026-09-25 (the recipe needed hal_nxp named; fixed).
 Z1a the same day, in two steps: the W8b island image runs on the board
@@ -222,7 +222,7 @@ starts. The reaction cannot be traced on silicon until a transport peer
 exists (Z1b: the T1 media converter, or a host on the serial link). W4's
 silicon durations are therefore blocked behind the same peer; the tracing's
 own cost (DWT CYCCNT) can still be measured once a marker fires. Captures in
-`docs/board-facts.md`.
+`third-party/safety-island/docs/board-facts.md`.
 
 ### phase7-W7 - a transport peer on the serial link, and the first markers on silicon
 
@@ -247,16 +247,16 @@ reaction timeline if it fires. Every number qualified: silicon, this image
 sha, this run. This is W4's silicon source and W6's Z1b-over-serial.
 
 Gate: `trace-check` on a board read with the timer-path markers present;
-the duration table in `docs/wcet.md` (the silicon section) with its
+the duration table in `third-party/safety-island/docs/wcet.md` (the silicon section) with its
 provenance; the serial-link caveats (4-byte RX FIFO, one run in three)
 restated from what actually happened.
 
 Owns: `just/board-peer.just` (one import line in the justfile),
-`experiments/serial-interop/` (additions), `docs/wcet.md` (silicon
-section), `docs/board-facts.md` (a Z1b-serial paragraph).
+`experiments/serial-interop/` (additions), `third-party/safety-island/docs/wcet.md` (silicon
+section), `third-party/safety-island/docs/board-facts.md` (a Z1b-serial paragraph).
 
 Status: 2026-09-25, recipe landed; gate not met, blocked on the image.
-Details are in `docs/wcet.md` ("Silicon (W7)") and in `docs/board-facts.md`
+Details are in `third-party/safety-island/docs/wcet.md` ("Silicon (W7)") and in `third-party/safety-island/docs/board-facts.md`
 (Z1b over serial). Data is in `experiments/serial-interop/w7/`.
 
 - `just board-peer` works. The serial session opened on every boot, 6 of 6.
@@ -265,7 +265,7 @@ Details are in `docs/wcet.md` ("Silicon (W7)") and in `docs/board-facts.md`
   and a retention pool of 2, because the contract stated no durability. So
   `stop_mode_operator` fails at `create_publisher_in` (-100), the same as W2
   on QEMU and Renode. Everything is torn down about 0.6 s after the session
-  opens. No marker fired, so the duration table in `docs/wcet.md` is empty.
+  opens. No marker fired, so the duration table in `third-party/safety-island/docs/wcet.md` is empty.
 - `CONFIG_TRACING_THREAD=n` on the board. With a serial peer, thread
   switches filled the buffer 31 ms after boot, at one wake per received
   byte.
@@ -297,7 +297,7 @@ with the same fixes (not flashed).
 Gate: the QEMU console at FirstSpin and the host's `ros2 node list` showing
 the four nodes; the board image's region report.
 
-Owns: `docs/boot-through.md`, and the fixes:
+Owns: `third-party/safety-island/docs/boot-through.md`, and the fixes:
 - the contract's durability rows;
 - `mrm_handler_core.cpp` (the operation-mode QoS);
 - `src/qemu_entry/`;
