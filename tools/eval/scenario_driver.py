@@ -13,13 +13,17 @@ for a long time, which is Autoware behavior, not the island's).
 Env: DRIVE_SECS (15), INIT_X/Y/QZ/QW, GOAL_X/Y/QZ/QW.
 Run under an env with ROS 2 Humble + the Autoware msgs sourced. As a
 script it was the island's legacy Cyclone demo sequence (retired); here
-`scenario.py run` imports its helpers.
+`scenario.py run` imports its pose and goal, in the L3 environment
+(demo/l3/container/bin/l3-env: rmw_zenoh_cpp, domain 10). Importing it
+changes no environment: it used to force RMW_IMPLEMENTATION to
+rmw_cyclonedds_cpp and default ROS_DOMAIN_ID to 1 before rclpy, which every
+child of `scenario.py run` (the fault and late commands) then inherited.
+The Cyclone runs that wanted that (experiments/reaction-trace/inject.py) set
+it themselves.
 """
 import os, sys, time, signal, subprocess
 
 _REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # tools/eval/..
-os.environ['RMW_IMPLEMENTATION'] = 'rmw_cyclonedds_cpp'
-os.environ.setdefault('ROS_DOMAIN_ID', '1')
 
 import rclpy
 from rclpy.context import Context

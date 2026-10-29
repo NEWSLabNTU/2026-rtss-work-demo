@@ -30,7 +30,11 @@ import time
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO = os.path.dirname(os.path.dirname(_HERE))
 sys.path.insert(0, os.path.join(_REPO, 'tools', 'eval'))
-import scenario_driver as sd  # noqa: E402  (sets the Cyclone/RMW env before rclpy)
+# phase7-W3 ran on the legacy Cyclone demo (domain 1); scenario_driver used to
+# set this on import and no longer does.
+os.environ['RMW_IMPLEMENTATION'] = 'rmw_cyclonedds_cpp'
+os.environ.setdefault('ROS_DOMAIN_ID', '1')
+import scenario_driver as sd  # noqa: E402
 
 from rclpy.executors import SingleThreadedExecutor  # noqa: E402
 from rclpy.qos import QoSProfile  # noqa: E402

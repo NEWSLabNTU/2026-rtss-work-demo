@@ -23,11 +23,11 @@ repo's. `python3 tools/eval/selftest.py` runs both halves' selftests (CI).
 |---|---|
 | `scenario.py` | `gate`: execs the availability gate, `demo/host_ws/src/availability_gate` (C++, phase8-W16; Autoware's availability on `.../availability_raw` republished at 10 Hz on `/system/operation_mode/availability` with `autonomous &= !odd_exit`); `press <button>` / `buttons` (a window): odd-exit, odd-enter, takeover (MANUAL via `/control/control_mode_request`), hpc-loss (SIGSTOP the gate), hpc-restore; `run a\|b\|encore`: the whole act, scripted, one VERDICT |
 | `scenario_driver.py` | the sample map's initial pose, goal and engage helpers (phase 2's scripted drive); `scenario.py run` imports them |
-| `merge.py` | island trace markers onto host CLOCK_MONOTONIC: coarse offset from anchor 1, refined on every publish/receipt pair, checked by anchor 2 (the W3 method, docs/reaction-trace.md) |
+| `merge.py` | island trace markers onto host CLOCK_MONOTONIC: coarse offset from anchor 1, refined on every publish/receipt pair, checked by anchor 2 (the W3 method, third-party/safety-island/docs/reaction-trace.md) |
 | `analysis.py` | declared against observed for one run: the edges, the observed terms, one verdict per declared bar, the rung the run ended on, the longest availability gap (the `hpc_alive` precondition); a row per declared `max_transport` edge the trace observes (phase10-B8); the settle at the observed entry speed, its difference from the profile as the measured response delay, and profile + `response` once declared (phase10-B2); each row's `checked by` (checker sum, runtime monitor, trace) |
 | `render.py` | the static PNG of a run for the slides, and `--table` (markdown) |
 | `timeline.py` | the booth view: pyqtgraph, tails the run directory at 20 Hz; a rung turns red when its dwell passes the checker's `ends within` (window + the first hop of the route below, phase8-W12); the entry-speed flag |
-| `run-board.sh` | one traced act with the island off the host (phase8-W17): `--target board` flashes the ELF with pyocd, starts the gateway on the UART (`just l3-peer`), resets, waits for the island, starts Autoware in the container, the gate, the probe and the act, reads the trace over SWD, and merges and analyses into `build/timeline/<id>/`; `--target qemu` does the same against the QEMU island behind the same gateway config (island face on a unix socket) and reads over the QEMU monitor; `--dry-run` prints the steps. A preflight before flashing (phase9-U5, C6: host overlay, model freshness, no `sai-l3*` container, the probe free, the tty free with a bounded `fuser`, the 1-min load under `RB_LOAD_MAX`) refuses with one `REFUSED <reason>` line and exit 3; the load is checked again at the act; a run without its probe or gate reads `VERDICT: VOID` (exit 4); docs/tracing.md has the table. The board steps ran on the S32K344 in phase8-W8 (docs/takeover-trace.md section 9; `just l3-traced-act`) |
+| `run-board.sh` | one traced act with the island off the host (phase8-W17): `--target board` flashes the ELF with pyocd, starts the gateway on the UART (`just l3-peer`), resets, waits for the island, starts Autoware in the container, the gate, the probe and the act, reads the trace over SWD, and merges and analyses into `build/timeline/<id>/`; `--target qemu` does the same against the QEMU island behind the same gateway config (island face on a unix socket) and reads over the QEMU monitor; `--dry-run` prints the steps. A preflight before flashing (phase9-U5, C6: host overlay, model freshness, no `sai-l3*` container, the probe free, the tty free with a bounded `fuser`, the 1-min load under `RB_LOAD_MAX`) refuses with one `REFUSED <reason>` line and exit 3; the load is checked again at the act; a run without its probe or gate reads `VERDICT: VOID` (exit 4); third-party/safety-island/docs/tracing.md has the table. The board steps ran on the S32K344 in phase8-W8 (docs/takeover-trace.md section 9; `just l3-traced-act`) |
 | `run-diag.sh`, `actseg.py` | DIAG (spin latency, phase9-U3; the SWD reader `spin_diag.py` is in tools/board): one act on the diag image (`just island::board-build-diag`) with the diag read before and after the act (`just diag-run`); the late spins of the act segment (`just diag-actseg`). the island's tools/diag/README.md |
 
 ## Dependencies
@@ -60,7 +60,10 @@ in `docs/takeover-trace.md`.
 
 By hand, one terminal each, into one run directory (default
 `build/timeline/live`); Autoware must be launched with
-`operation_mode_availability_topic:=/system/operation_mode/availability_raw`:
+`operation_mode_availability_topic:=/system/operation_mode/availability_raw`.
+The gate, the probe and the buttons run as run-board.sh runs them: `env -i`,
+`demo/l3/container/bin/l3-env` over `build/l3-host-ws` (`just l3-host-ws`
+first), rmw_zenoh_cpp on domain 10:
 
 ```
 just l3-scenario gate       # the availability gate

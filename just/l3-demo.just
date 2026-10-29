@@ -12,7 +12,7 @@ l3-help:
 # connecting to Autoware's stock router, so every serial-specific setting lives
 # in demo/l3/router/island-gateway.json5 and the stock router stays untouched:
 # keep_alive 6, egress downsampling of kinematic_state / control_mode, and no
-# liveliness tokens toward the island. docs/serial-link.md has
+# liveliness tokens toward the island. third-party/safety-island/docs/serial-link.md has
 # the measurements behind each one.
 #
 # Same traps as `board-peer` (just/board-peer.just), handled the same way: env -i
@@ -209,16 +209,21 @@ l3-island-qemu elf=(ISLAND / "build-qemu/zephyr/zephyr.elf") port="7447" secs="6
 #   just l3-timeline             the live view
 #   just l3-scenario buttons     ODD exit / driver takes over / HPC loss
 
+# Both run in the L3 environment run-board.sh gives its probe and gate:
+# `env -i`, demo/l3/container/bin/l3-env over build/l3-host-ws (rmw_zenoh_cpp,
+# domain 10; the C++ gate `scenario.py gate` execs is in that overlay).
+#
 # The contract probe and logger: every `when:` topic and the velocity, to JSONL (blocks). phase8-W7
 l3-probe dir="build/timeline/live":
-    bash -c 'source {{ISLAND}}/scripts/env.sh >/dev/null 2>&1; exec python3 {{ISLAND}}/tools/board/probe.py --out "{{dir}}/probe.jsonl"'
+    mkdir -p "{{dir}}"
+    just _l3-host 'source demo/l3/container/bin/l3-env >/dev/null 2>&1; exec python3 {{ISLAND}}/tools/board/probe.py --out "{{dir}}/probe.jsonl"'
 
 # The scenario controller: gate | buttons | press <button> | run a|b|encore. phase8-W7
 l3-scenario cmd="buttons" arg="" dir="build/timeline/live":
     #!/usr/bin/env bash
-    source {{ISLAND}}/scripts/env.sh >/dev/null 2>&1
     log="{{dir}}/scenario.jsonl"; [ "{{cmd}}" = gate ] && log="{{dir}}/gate.jsonl"
-    exec python3 tools/eval/scenario.py {{cmd}} {{arg}} --log "$log"
+    mkdir -p "{{dir}}"
+    exec just _l3-host "source demo/l3/container/bin/l3-env >/dev/null 2>&1; exec python3 tools/eval/scenario.py {{cmd}} {{arg}} --log $log"
 
 # The live timeline of a run directory (pyqtgraph; blocks). png=<file> renders the static one instead. phase8-W7
 l3-timeline dir="build/timeline/live" png="":
@@ -242,7 +247,7 @@ l3-traced-act act id target="board" elf="" flags="":
 
 # ---- phase9-U3: the spin-latency diagnostic, its act runners (tools/eval) ------
 # The diag image itself is the island's: `just island::board-build-diag` (its tools/diag/).
-# phase9-U3: the spin-latency diagnostic (docs/tracing.md section 9). One board
+# phase9-U3: the spin-latency diagnostic (third-party/safety-island/docs/tracing.md section 9). One board
 # act on the diag image (`just island::board-build-diag`) with spin_diag.py read
 # just before and just after the act, into build/timeline/<id>/
 # (spin-diag-pre.txt, spin-diag-act.txt beside run-board.sh's files). Flashes
