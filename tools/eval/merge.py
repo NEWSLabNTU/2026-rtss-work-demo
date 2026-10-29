@@ -8,7 +8,7 @@ the board's or QEMU's `ram_tracing` as tools/board/readout.py wraps it (the
 same header; a bare read needs `--zephyr 4.4`). Its stamps
 are the island's own clock (native_sim: simulated ns since boot; the board:
 cycle-counter time), so they are never subtracted from host stamps. As in
-phase7-W3 (docs/reaction-trace.md), the two clocks are aligned on events both
+phase7-W3 (third-party/safety-island/docs/reaction-trace.md), the two clocks are aligned on events both
 sides saw, and the disagreement between two anchors is the error bar:
 
   anchor 1  the island's first publish of the reaction state, against the

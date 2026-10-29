@@ -31,7 +31,7 @@ Path shorthands: P8 = SAI docs/roadmap/phase-8-rtss-work-demo.md; TT = SAI
 docs/takeover-trace.md; CON = SAI
 src/safety_island_bringup/launch/safety_island.contract.yaml; CONF = SAI
 src/zephyr_entry/boards/mr_canhubk3_s32k344.conf; L3R = SAI demo/l3/README.md;
-TRI = SAI docs/board-bringup-triage.md; DECK = ~/Downloads/contract-e2e-slides;
+TRI = SAI third-party/safety-island/docs/board-bringup-triage.md; DECK = ~/Downloads/contract-e2e-slides;
 MEM = ~/.claude/projects/-home-aeon-repos-simple-autoware-safety-island/memory.
 
 Note on sources: the nano-ros checkout at ~/repos/nano-ros is at 7a0713318
@@ -419,7 +419,7 @@ checkout is itself gap 3.1.
 
 - Hits: DEV.
 - What: the current image's derived liveliness count is recorded as a bare
-  25 (docs/boot-through.md:607, W8a); the only formula written down
+  25 (third-party/safety-island/docs/boot-through.md:607, W8a); the only formula written down
   (CONF:563-567, 1 + 4 names + 14 pubs + 11 subs + 2 + 2 + 24 parameter
   services = 58) describes the earlier 4-node image with parameter
   services. `settle-derived` prints its arithmetic; the image derivation
@@ -442,10 +442,10 @@ checkout is itself gap 3.1.
   - the board build refused its own image on
     `NROS_DERIVED_SUBSCRIBED_TYPE_BOUNDS` ("DERIVED but ... never reached
     the resolver") and `check-knob-delivery` was red on that line
-    (docs/tracing.md:395-400; docs/nxp-deployment.md:1231-1238; NR #1252);
+    (third-party/safety-island/docs/tracing.md:395-400; third-party/safety-island/docs/nxp-deployment.md:1231-1238; NR #1252);
   - the refusal's advice, echoed inside double quotes with backticks,
     re-ran the board build recursively: 32 nested builds (fixed;
-    docs/nxp-deployment.md:1238-1241).
+    third-party/safety-island/docs/nxp-deployment.md:1238-1241).
 - Sev: BLOCKS to HOURS. Owner: NR, SAI. Tracked: the NR issues named;
   UNTRACKED in NR474.
 
@@ -469,7 +469,7 @@ checkout is itself gap 3.1.
 - What: the island declares no callback groups, so no tier, thread,
   priority or deadline is derived; all 19 callbacks share `main`. The
   only sign is a stderr line nothing retains.
-- Evidence: NR #1371; docs/nxp-deployment.md:1256-1261; DECK/brief-B:609-614.
+- Evidence: NR #1371; third-party/safety-island/docs/nxp-deployment.md:1256-1261; DECK/brief-B:609-614.
 - Sev: COSMETIC today (no claim depends on it), structural.
   Owner: NR. Tracked: NR #1371.
 
@@ -533,7 +533,7 @@ checkout is itself gap 3.1.
   `CONFIG_NROS_ZENOH_SERIAL_RX_RING_BYTES=4096` (CONF:685-700). The issue
   files for 1533 and 1534 still read `status: open` although 1533's fix is
   pinned (NR474:279-297).
-- Evidence: P8:311-325; docs/serial-link.md:21-35, 451-460, 490-500.
+- Evidence: P8:311-325; third-party/safety-island/docs/serial-link.md:21-35, 451-460, 490-500.
 - Sev: BLOCKS (the stall) for anyone not copying the island's conf.
   Owner: NR. Tracked: NR474 T3; NR #1534, #0852.
 
@@ -555,7 +555,7 @@ checkout is itself gap 3.1.
   little more than `liveliness_token` also killed it (L3R:478-488). Graph
   discovery is now derived off on serial images, but whether the gateway's
   liveliness ACL can be retired was never re-measured on the board
-  (docs/serial-link.md:463-471; L3R:533-537). A late-joining island ran a
+  (third-party/safety-island/docs/serial-link.md:463-471; L3R:533-537). A late-joining island ran a
   150 ms EMERGENCY_STOP 80 ms after INIT -> RUN (P8:573-576).
 - Sev: HOURS. Owner: SAI, NR. Tracked: late join P9 W12; the ACL
   re-measurement (phase-8 W10/W14 "Open") is UNTRACKED in P9.
@@ -576,7 +576,7 @@ checkout is itself gap 3.1.
 - What:
   - TRI:339-341 "Nothing in this image has executed on silicon" and
     TRI:183 heap "94208"; TRI:245 liveliness "32 against 29 tokens";
-  - docs/nxp-deployment.md:1247-1250 "94208 was chosen without a
+  - third-party/safety-island/docs/nxp-deployment.md:1247-1250 "94208 was chosen without a
     measurement" and :1252 "Never executed on silicon. The board is
     blocked on the MCU-Link probe" (13 + 9 board acts have run since);
   - L3R:529-532 lists G5 ("announces but does not brake") as open, closed
@@ -629,7 +629,7 @@ checkout is itself gap 3.1.
   on the board as the route it budgets. Board check 2026-10-15: no verdict
   in the encore or act b; a commanded 250 ms overrun stores
   `route-latency-runtime` on both outputs, measured 332, declared 149
-  (docs/roadmap/phase-10-budget-soundness.md, B3).
+  (third-party/safety-island/docs/roadmap/phase-10-budget-soundness.md, B3).
 
 ### 5.4 No board time source: hazard lights and the clock merge
 
@@ -647,7 +647,7 @@ checkout is itself gap 3.1.
 ### 5.5 The trace trigger fires once per boot
 
 - What: a second act needs a reset; a pre-act availability flap can fire
-  the trigger early (P8:535-539; docs/tracing.md:601-602).
+  the trigger early (P8:535-539; third-party/safety-island/docs/tracing.md:601-602).
 - Sev: BLOCKS for back-to-back acts. Owner: SAI. Tracked: P9 W2.
 
 ### 5.6 Instruments that read zero or are not there
@@ -683,7 +683,7 @@ checkout is itself gap 3.1.
 ### 5.9 Link bad frames, cause unknown
 
 - What: about one in-run bad frame per 80 min with no UART error and no
-  ring overflow (docs/serial-link.md:472-474).
+  ring overflow (third-party/safety-island/docs/serial-link.md:472-474).
 - Sev: COSMETIC today. Owner: SAI/NR. Tracked: P9 W16.
 
 --------------------------------------------------------------------------------
@@ -704,7 +704,7 @@ checkout is itself gap 3.1.
 - What: run-board.sh flashes (pyocd), starts the router and gateway,
   resets the board, waits for the island, starts the container, the gate,
   the probe and the act, then reads the trace over SWD (core halted
-  0.18-0.23 s) (tools/eval/run-board.sh:19-31; docs/tracing.md:596-599).
+  0.18-0.23 s) (tools/eval/run-board.sh:19-31; third-party/safety-island/docs/tracing.md:596-599).
   No reset-between-acts sequence exists, and what the visitor sees while
   the board resets is undesigned.
 - Sev: BLOCKS for a booth cadence. Owner: SAI. Tracked: P9 W1, W2.

@@ -182,7 +182,7 @@ is `just board-peer`. Raw reads, the router log, CSVs and decodes are in
 **Markers that fire.**
 - Run 2 fired 15 of 31. These are every ON_TIMER pair and every PUB marker
   of the operators and stop_mode. The handler exits with arg 0
-  (`isDataReady()` is false with no availability), as `docs/wcet.md`
+  (`isDataReady()` is false with no availability), as `third-party/safety-island/docs/wcet.md`
   predicted.
 - Run 4 fired 26 of 31. The only markers missing are the 5 comfortable-path
   markers, which the timeout reaction does not take.

@@ -141,7 +141,7 @@ phases, this repository by fast-forward push.
   `SUMMARY w2-a2 a: PASS; load 20.93 at act; table 6/6 PASS; trace-check PASS (window 2 of the boot); stored 1 (silence-runtime x1); serial in act 0/0 (overruns/bad frames); heap peak 66432 of 107008 B`,
   `SUMMARY w2-b2 b: PASS; load 29.62 at act; table 15/15 PASS, total 15698.33 of 20450.67 ms; trace-check PASS (window 3 of the boot); stored 1 (silence-runtime x1); serial in act 0/0 (overruns/bad frames); heap peak 66432 of 107008 B`.
   Re-armed windows opened 6.0-6.4 s after the re-arm and used
-  31,174-33,872 of 53,248 B. docs/tracing.md section 8, "Re-arming";
+  31,174-33,872 of 53,248 B. third-party/safety-island/docs/tracing.md section 8, "Re-arming";
   docs/demo-runbook.md section 9. Not done here: W11's buttons (the
   re-arm is the hook they call) and the QEMU target (`--rearm-only` is
   board-only; the QEMU monitor has no memory write).
@@ -205,7 +205,7 @@ phases, this repository by fast-forward push.
     a stored violation also opens the trace window. gen_markers.py reads
     the ids and RULE_IDS from the pinned monitor.rs and hashes the
     contract's endpoint refs; island_trace.py, merge.py and render.py name
-    and draw each verdict (docs/tracing.md section 9). native_sim, QEMU and
+    and draw each verdict (third-party/safety-island/docs/tracing.md section 9). native_sim, QEMU and
     board images build; `.github/check-contracts.sh` 14/14 as expected (the
     contract is untouched).
   - [x] SWD readout: tools/board/violations.py reads
@@ -319,7 +319,7 @@ phases, this repository by fast-forward push.
     `CONFIG_NROS_TRACE_TIMER_EVERY=10`; the island binds each input's slot
     from the take seen just before its callback (C/C++ subscriptions
     register as `sub#N`), sets its stamp offset 4 and forwards takes at
-    281-283 (docs/tracing.md section 9); the emergency operator's 30 Hz
+    281-283 (third-party/safety-island/docs/tracing.md section 9); the emergency operator's 30 Hz
     timer keeps every tick (`nros_trace_set_timer_every(slot, 1)`; the
     island sink does not forward 18/19). Bound slots: control_cmd 0,
     kinematic_state 6, operation_mode_state 10, operator timer 2.
@@ -915,7 +915,7 @@ phases, this repository by fast-forward push.
   mentions": the SEGGER module cloned by hand, `-DZEPHYR_EXTRA_MODULES`, `pyocd rtt` under
   `script` for a TTY, and the `_SEGGER_RTT` address; and the default 1 KiB
   up-buffer wraps before a post-hoc reader attaches
-  (docs/board-bringup-triage.md:117-127). One recipe that does the four
+  (third-party/safety-island/docs/board-bringup-triage.md:117-127). One recipe that does the four
   steps, with the 16 KiB buffer in the board conf. Violations are W4 (and
   NR474 D1); this unit is the log. Gate: on a fresh clone, one command
   prints a running board's log.
@@ -1027,11 +1027,11 @@ phases, this repository by fast-forward push.
     holder's pid and run id); the sandbox path is gone from the trace doc
     and demo/l3/README.md (:275, :329) too.
   - [x] DX 4.6, four stale documents:
-    - docs/board-bringup-triage.md:339-341 "Nothing in this image has
+    - third-party/safety-island/docs/board-bringup-triage.md:339-341 "Nothing in this image has
       executed on silicon"; :183 heap `94208` (the board runs at 102,400
       configured); :245 `CONFIG_NROS_MAX_LIVELINESS=32` against 29 tokens
       (the knob derives now, mr_canhubk3_s32k344.conf:169-171);
-    - docs/nxp-deployment.md section 10 (:1247-1252): "94208 was chosen
+    - third-party/safety-island/docs/nxp-deployment.md section 10 (:1247-1252): "94208 was chosen
       without a measurement" and "Never executed on silicon. The board is
       blocked on the MCU-Link probe" (13 + 9 board acts have run since);
     - demo/l3/README.md:531-533 lists G5 under "Open" though W24 closed it
@@ -1082,7 +1082,7 @@ phases, this repository by fast-forward push.
     board-build path.
   - [x] DX 3.6, the derived liveliness count. The current image's
     `NROS_MAX_LIVELINESS` is recorded as a bare 25
-    (docs/boot-through.md:607); the only formula written down, "1 session +
+    (third-party/safety-island/docs/boot-through.md:607); the only formula written down, "1 session +
     4 names + 14 pubs + 11 subs + 2 servers + 2 clients + 24 parameter
     services = 58" (mr_canhubk3_s32k344.conf:561-562), is the earlier
     four-node image's with parameter services. Record the current image's
@@ -1189,7 +1189,7 @@ phases, this repository by fast-forward push.
   (largest gate gap and planner rate at a stated load) has not run.
 - **W16 - bad frames on the serial link.** In-run bad frames with no UART
   error and no ring overflow, about one per 80 min of soak at contract
-  rates (3 in 250 min), cause open (docs/serial-link.md). Investigate with
+  rates (3 in 250 min), cause open (third-party/safety-island/docs/serial-link.md). Investigate with
   the frame capture image. Gate: the cause, or a capture of enough frames
   to rule causes out.
   DX: see DX-UX-GAPS 5.9.
@@ -1211,7 +1211,7 @@ phases, this repository by fast-forward push.
   179 worktree entries above are 7.2's counts).
 - **W23 - the gateway's liveliness ACL, re-measured on the board.** Graph
   discovery is derived off on serial images, but "the link has not been
-  re-measured without the ACL on the board" (docs/serial-link.md:463-471);
+  re-measured without the ACL on the board" (third-party/safety-island/docs/serial-link.md:463-471);
   phase8-W10 "Open:" ("re-measure the serial link without the gateway ACL
   on the board", P8:509-510). Without it, the island's survival of a full
   Autoware graph rests on the ACL (DX 4.4). Run a tap on the serial link,
@@ -1477,7 +1477,7 @@ image of main.
   against [10,000, 10,149] because the request-on reached the host 18.4 ms
   after its publish and the request-off 14.1 ms after (island clock
   10,000.91, PASS); not the trace, and `c2-b2` passed every row. Same row
-  counts as the d12 round (8, 6, 15). docs/tracing.md section 8, "The
+  counts as the d12 round (8, 6, 15). third-party/safety-island/docs/tracing.md section 8, "The
   buffer in DTCM". DTCM is now 2,416 B from full.
 - [x] **C3 - serial errors inside the act.** Every run ends with about one
   overrun and one bad frame; in `d12-ab` they came at teardown, the

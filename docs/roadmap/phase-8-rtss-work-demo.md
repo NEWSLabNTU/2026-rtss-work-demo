@@ -153,7 +153,7 @@ already does. Unit W3 copies that layout rather than inventing one.
   The heap is still a stated board fact, not a derived one; the honest line
   on the slide stays "the dynamic side is not derived". Since W8a the heap
   is 102,400 B, sized from the demo image's QEMU FirstSpin peak plus the
-  boot report's floor (docs/boot-through.md, "The demo image").
+  boot report's floor (third-party/safety-island/docs/boot-through.md, "The demo image").
 
 ### D5. The takeover request lives in `mrm_handler`, not in a fifth node
 
@@ -295,7 +295,7 @@ the others by fast-forward push once implementation starts.
 - **W1 - parameter store without services (nano-ros).** Gate: the island
   image links and boots with `features = []` and no local patch; QEMU first
   spin at the conf stack; the board region report.
-  Status (2026-09-29): gate MET, docs/boot-through.md ("Parameter store,
+  Status (2026-09-29): gate MET, third-party/safety-island/docs/boot-through.md ("Parameter store,
   minimal form"). nano-ros PR #1384 (issue 1529) merged as cc1f5a93e: nros-cpp
   `param-store` gives every Zephyr C++ image the store without the services.
   Island pin cc1f5a93e, no local patch, `features = []`; queryables 7; the
@@ -312,7 +312,7 @@ the others by fast-forward push once implementation starts.
   gateway router config; downsampling of Odometry and the two 30 Hz
   status topics on the serial egress; a 10-minute soak with the contract's
   inputs at contract rates and zero false emergencies. Gate: the soak log.
-  Status (2026-09-28): gate MET, docs/serial-link.md. Root cause: zenoh-pico's
+  Status (2026-09-28): gate MET, third-party/safety-island/docs/serial-link.md. Root cause: zenoh-pico's
   read task exits on the first rejected message (a key id from a frame the
   1 KiB ring lost while the busy-wait transmit starved the reader, or a
   duplicate `U_TOKEN` from the router); the board's own lease then closes the
@@ -410,7 +410,7 @@ the others by fast-forward push once implementation starts.
   disagree 13-48 ms over serial; `island_trace_cost_max` read 0 in two
   runs.
 - **W8a - the demo image, shrunk to what the demo shows.**
-  Status (2026-09-29): docs/boot-through.md ("The demo image").
+  Status (2026-09-29): third-party/safety-island/docs/boot-through.md ("The demo image").
   `stop_mode_operator` out (D4, G10's `/system/stop_mode/*`, G9's 34 % of
   markers); `mrm_handler` loses the gear pass-through (in and out), the
   turn-indicator and the emergency-holding outputs, each after reading its
@@ -476,7 +476,7 @@ the others by fast-forward push once implementation starts.
   Open: the host path keeps all three; drop the testing source and the
   patch when ROS apt ships them.
 - **W14 - one pin move, and what waited on it.**
-  Status (2026-09-29): docs/boot-through.md ("phase8-W14"). nano-ros
+  Status (2026-09-29): third-party/safety-island/docs/boot-through.md ("phase8-W14"). nano-ros
   `da272e419` (main): local queryable derived (issue 1549), domain
   agreement (1550), graph discovery as a knob (phase-473 W1), the
   transient-local subscriber (phase-473 W2), external contract publishers
@@ -523,7 +523,7 @@ the others by fast-forward push once implementation starts.
   late-join fault. Logs: /mnt/mx500/aeon/worktrees/w23/runs/.
 
 - **W17 - the trace window (G9) and run-board.sh.** Status (2026-09-29):
-  G9 closed in design and on native_sim/QEMU (docs/tracing.md section 8);
+  G9 closed in design and on native_sim/QEMU (third-party/safety-island/docs/tracing.md section 8);
   board untested. Before the trigger only a 2 KiB ring of markers is kept;
   the first detector-path ENTRY after the guarded take has carried a fault
   writes the last 1500 ms and records straight through after it, with a
@@ -558,7 +558,7 @@ the others by fast-forward push once implementation starts.
   (`trigger: input`, 20 ms); the acts ran on the pre-W15 island.
 
 - **W26 - one pin move, and W18's wall clock.** Status (2026-09-29):
-  docs/boot-through.md ("phase8-W26"). nano-ros `f03d9d190` (main; carries
+  third-party/safety-island/docs/boot-through.md ("phase8-W26"). nano-ros `f03d9d190` (main; carries
   #1443, #1447, #1449, #1459, #1461; zenoh-pico `e28ff603`), on island
   `53f032e` (W27). W18 merged: `now_stamp()` on the system clock in
   mrm_handler and both operators (monotonic when no epoch), SNTP for

@@ -161,7 +161,7 @@ What the "bridge" is today: the gateway is a second `rmw_zenohd` (the stock
 binary) with a serial listen endpoint, connected to Autoware's router on
 7447 (`demo/l3/router/island-gateway.json5`, a full copy of the stock config
 with four deltas: `keep_alive 6`, serial-egress downsampling, a serial-egress
-liveliness ACL, `queue.size.data 16`; docs/serial-link.md section 4). It is
+liveliness ACL, `queue.size.data 16`; third-party/safety-island/docs/serial-link.md section 4). It is
 a process and a hop, not a protocol translation: both ends speak zenoh.
 
 | option | link | what goes away | evidence | verdict |
@@ -1250,7 +1250,7 @@ The three bugs carried from C5/C6:
   event and prints them in the FATAL line, and pyocd's probe choice no
   longer waits forever for a probe. In this round: up +0.01 s, symbols
   +0.15, pyocd imported +0.33, probe +0.34, session +0.40 (rg-b1).
-- **In-run bad frames with no UART error** (docs/serial-link.md 10, 11.4,
+- **In-run bad frames with no UART error** (third-party/safety-island/docs/serial-link.md 10, 11.4,
   11.5): 0 in this round. Over the six acts (15,762 frames received by the
   island, 2,137-3,161 per act, read at each readout since boot): one bad
   frame, in rg-e3, with one UART overrun in the same act window, so a byte
@@ -1446,7 +1446,7 @@ rebuilt; d59ba64 stays on its branch.
 stall of rg-ov2 left out): 64,571 frames received by the island; 8 bad
 frames, each in an act with one UART overrun (rg-e3, w9c-e1, w9c-a1,
 w9c-e2, w9c-b3, w9p-e1, acb-ra, acb-rencore), no ring overflow, no
-framing, noise or parity error. The open case of docs/serial-link.md (a
+framing, noise or parity error. The open case of third-party/safety-island/docs/serial-link.md (a
 bad frame with no error at all) did not occur. The overruns themselves
 are not rare on this image: one in 5 of the 7 encores, 2 of 7 a and 1 of
 7 b acts; each loses one frame. When in the act they fall is not

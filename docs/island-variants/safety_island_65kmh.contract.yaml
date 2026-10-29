@@ -286,7 +286,7 @@ let:
 #
 #     This replaces the literal 2034 ms this file carried until phase8-W7,
 #     derived by hand from an ASSUMED 3.0 m/s. MEASURED, phase7-W3
-#     (docs/reaction-trace.md, native_sim, 4 runs with a velocity log): the
+#     (third-party/safety-island/docs/reaction-trace.md, native_sim, 4 runs with a velocity log): the
 #     island met its own terms (last sample to first braking command at most
 #     608 ms against 643.33), but the demo braked from 4.21-4.23 m/s, the same
 #     formula at that speed gives 2517-2527 ms, and the vehicle missed the old
@@ -963,7 +963,7 @@ nodes:
       # nros-sizing-descriptor `transient_local_publishers_over`: "a count over
       # the rows that answered is not a bound on the row that did not" -- and
       # otherwise contributes zero. With 5 of 14 stated the queryable table
-      # stayed at 26 and the pool at 2 (docs/boot-through.md, iteration 1).
+      # stayed at 26 and the pool at 2 (third-party/safety-island/docs/boot-through.md, iteration 1).
       # Rate floors with margin (phase9, 2026-10-10): a `min_rate_hz` equal
       # to the producer's own timer rate (10 on a 10 Hz tick, 30 on 30) is a
       # promise no stream keeps under any stall: the runtime rule counts

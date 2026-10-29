@@ -16,7 +16,7 @@ the GitHub release API, a shallow clone of NEWSLabNTU/autosdv@develop
    `rmw_cyclonedds_cpp`, domain 10 (scripts/env.sh). The S32K344 image instead
    declares rmw_zenoh keyexprs such as
    `10/api/operation_mode/state/autoware_adapi_v1_msgs::msg::dds_::OperationModeState_/*`
-   (docs/boot-through.md:131), over zenoh-pico serial at 115200 baud
+   (third-party/safety-island/docs/boot-through.md:131), over zenoh-pico serial at 115200 baud
    (just/board-peer.just). So the container must do one of two things:
    (a) run all of Autoware on rmw_zenoh_cpp, or (b) relay the 9 input and ~16
    output topics from Cyclone into rmw_zenoh. zenoh-bridge-ros2dds is NOT
@@ -279,7 +279,7 @@ Drop:
 
   Quote: "the router must be listening BEFORE the board dials: start this,
   then reset the board." Quote: "nothing else may hold /dev/ttyUSB0".
-  State (docs/board-facts.md:414-441, W7): "the session opens, but the
+  State (third-party/safety-island/docs/board-facts.md:414-441, W7): "the session opens, but the
   executor does not start". Registration fails at the third TRANSIENT_LOCAL
   publisher, and W8 (HEAD e318253) says "the heap is what remains". So the
   board has not yet run the island against Autoware.
@@ -382,7 +382,7 @@ Options, which can be combined:
 - (iii) Cut the island's publish rates: stop_mode_operator at 30 Hz with
   three TL publishers, and the operators' 30 Hz ticks.
 - (iv) The T1 Ethernet link, which needs the 100BASE-T1 media converter the
-  project does not have (docs/board-facts.md:85-99, 464).
+  project does not have (third-party/safety-island/docs/board-facts.md:85-99, 464).
 
 ## 4. Proposed container architecture
 
@@ -633,7 +633,7 @@ demo/scenario_driver.py, runs:
      `RMW_IMPLEMENTATION=rmw_zenoh_cpp`, `ros2 run rmw_zenoh_cpp rmw_zenohd`,
      then `just autoware`, `demo/scenario_driver.py`, and the native_sim
      island. That needs a zenoh native_sim island build; today native_sim is
-     Cyclone (docs/emulation.md:13).
+     Cyclone (third-party/safety-island/docs/emulation.md:13).
    - If it fails, use Alternative B, the CDR relay.
 2. Serial bandwidth (section 3.3) and the flaky serial handshake. For the
    latter, experiments/serial-interop/README.md reports "roughly one run in

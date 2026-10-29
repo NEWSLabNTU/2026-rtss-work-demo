@@ -11,7 +11,7 @@ loss, emergency stop). Every declared bar is a row of
 observed edge is an event (tools/eval/README.md has the schema).
 
 **The rung is native_sim. Island durations are SIMULATED time.** As in
-docs/reaction-trace.md (phase7-W3): native_sim runs code in zero simulated
+third-party/safety-island/docs/reaction-trace.md (phase7-W3): native_sim runs code in zero simulated
 time, so an interval inside one island callback reads 0 or a few
 microseconds and is never an execution time. What the island markers do
 measure is the waits between callbacks: the handler's 100 ms tick, the
@@ -1200,7 +1200,7 @@ demo lock, 1-min load 3-9.
   run directory has `violations.txt`. 8 slots
   (`CONFIG_NROS_EXECUTOR_MAX_VIOLATIONS`, the latest kept).
 - **The trace.** nano-ros's violation events 21-24, forwarded by the
-  island's sink at ids 277-280 (docs/tracing.md section 9); a stored
+  island's sink at ids 277-280 (third-party/safety-island/docs/tracing.md section 9); a stored
   violation opens the trace window.
 - **The log.** `CONFIG_NROS_VIOLATION_DRAIN_REPORT` is off on the board:
   the log goes to lpuart0, which is not wired (on in native_sim).
@@ -1440,7 +1440,7 @@ side it carries `CONFIG_LOG_DEFAULT_LEVEL=1` on the board (`cbf2ad5`): the
 15-20 ms per verdict was the detection log shifted out on the unwired
 lpuart0 at 115200 baud on the spin thread, not the reporter. Main stack
 16384 (the reporter no longer runs on it), heap 106496, trace buffer
-40960, takes forwarded at 281-283 (docs/tracing.md section 9). Image
+40960, takes forwarded at 281-283 (third-party/safety-island/docs/tracing.md section 9). Image
 `39dd6433...` (sha256 of build-board/zephyr/zephyr.elf), RAM 305,056 of
 327,680 B, built pristine under `env -i` with scripts/env.sh. Same rig.
 

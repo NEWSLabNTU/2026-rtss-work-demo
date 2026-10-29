@@ -297,7 +297,7 @@ it twice. `just board-peer-nodes` is the CLI side, with
 With the island image, the session opened on 6 of 6 boots. The island
 declared its entities and then tore them all down about 0.6 s later: a
 TRANSIENT_LOCAL retention pool of 2 against five such publishers. See
-`docs/wcet.md` ("Silicon (W7)") and `docs/board-facts.md` (Z1b over serial).
+`third-party/safety-island/docs/wcet.md` ("Silicon (W7)") and `third-party/safety-island/docs/board-facts.md` (Z1b over serial).
 
 `w7/` holds the raw data:
 
@@ -317,7 +317,7 @@ flashed without them unless the same vars are set for `board-flash` too.
 
 ## 921,600 baud and the island gateway (phase8-W2, 2026-09-28)
 
-The stall brief B saw at 115200 is diagnosed in `docs/serial-link.md`: the
+The stall brief B saw at 115200 is diagnosed in `third-party/safety-island/docs/serial-link.md`: the
 board's zenoh-pico read task exits on the first rejected message, and the
 board's own lease closes the session 21 s after it opened. The link now runs at
 921,600 through `just l3-peer` (the island gateway,
