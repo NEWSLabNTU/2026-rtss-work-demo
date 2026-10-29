@@ -63,8 +63,8 @@ commit of the new gitlink here.
 The board (MR-CANHUBK344 with the MCU-Link on SWD and the DCD-LZ serial
 adapter, `L3_PEER_TTY`) runs the island; the host runs Autoware in the L3
 container, the stock zenoh router, the island gateway, the gate, the probe
-and the act. Setup on a fresh host, every step: the island's
-`docs/demo-runbook.md` (third-party/safety-island/docs/demo-runbook.md).
+and the act. Setup on a fresh host, every step: `docs/demo-runbook.md` (the
+island and board side in third-party/safety-island/docs/demo-runbook.md).
 
 ```sh
 just l3-container                 # once: the Autoware image (fetches the map)
