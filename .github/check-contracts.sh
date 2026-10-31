@@ -41,8 +41,10 @@ declare -A EXPECT_EVAL=(
     # README.md). The base contract and the island's own contract pass
     # since play_launch 0.13.0 (phases 82-84: the service-edge walk, the
     # takeover keys, window-expiry).
-    [demo/l3/contracts/l3_takeover_window20]=1:ladder-rung-budget   # 30776.67 ms
-    [demo/l3/contracts/l3_takeover_65kmh]=1:ladder-rung-budget      # 30506.67 ms
+    # play_launch 0.21.0: 65kmh also fails supervised-fit on hpc_loss (the
+    # floor's overrun at 18.06 m/s, 17674.33 ms of 10 s), README.md.
+    [demo/l3/contracts/l3_takeover_window20]=1:ladder-rung-budget   # 31719.67 ms
+    [demo/l3/contracts/l3_takeover_65kmh]=1:ladder-rung-budget      # 31449.67 ms
     # phase10-B5: the same two one-line variants of the island's OWN
     # contract (docs/island-variants/), whose detection (100 ms) and
     # comfortable-stop route (149 ms) are the island's, not the composed

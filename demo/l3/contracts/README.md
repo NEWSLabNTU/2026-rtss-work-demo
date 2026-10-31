@@ -64,9 +64,41 @@ phase8-W30, 5191.33 before the board budget).
 
 | contract | odd_exit, comfortable stop | odd_exit, floor | hpc_loss, floor | exit |
 |---|---|---|---|---|
-| `l3_takeover` | 20776.67 / 30000 ms, fits | 14684.67 ms, fits | 4909.67 / 10000 ms, fits | 0 |
-| `l3_takeover_window20` | 30776.67 ms, **ladder-rung-budget** | 24684.67 ms, fits | 4909.67 ms, fits | 1 |
-| `l3_takeover_65kmh` | 30506.67 ms, **ladder-rung-budget** | 18576.67 ms, fits | 8801.67 ms, fits | 1 |
+| `l3_takeover` | 21719.67 / 30000 ms, fits | 15003.67 ms, fits | 5228.67 / 10000 ms, fits | 0 |
+| `l3_takeover_window20` | 31719.67 ms, **ladder-rung-budget** | 25003.67 ms, fits | 5228.67 ms, fits | 1 |
+| `l3_takeover_65kmh` | 31449.67 ms, **ladder-rung-budget** | 18895.67 ms, fits | 9120.67 ms, fits | 1 |
+
+The supervised overrun rows (`supervised-fit`, play_launch 0.21.0):
+
+| contract | odd_exit, comfortable overruns | odd_exit, floor overruns | hpc_loss, floor overruns |
+|---|---|---|---|
+| `l3_takeover` | 26530.33 / 30000 ms | 19665.33 ms | 9890.33 / 10000 ms |
+| `l3_takeover_window20` | 36530.33 ms | 29665.33 ms | 9890.33 ms |
+| `l3_takeover_65kmh` | 40152.33 ms | 27449.33 ms | 17674.33 ms, **supervised-fit** |
+
+**play_launch 0.21.0 (rlm v0.2.6, 2026-10-31).** The checker refuses an
+operate call with no timeout unless the rung's effect is supervised:
+`error[call-unbounded]` on the comfortable stop (its call is `async`,
+send-and-poll) and `warning[call-unbounded-floor]` on the floor. Both are
+supervised on the island, so this file now says so, as the island contract
+does: the comfortable settle by route 2 (`supervise: { enters:
+emergency_stop, mechanism: timer, observes: mrm_handler/kinematic_state }`)
+and the floor by route 3 (`supervise: { reaction: island.floor_override,
+... }`, the direct path as a scope path), with the root `supervision:` pair
+(tick 1 ms, switch 1 ms), the island's measured settle responses (943 ms
+comfortable, 319 ms emergency: the image's route-2 and route-3 dues include
+them) and kinematic_state's measured 36 ms link. The responses moved every
+total by +943 (comfortable) or +319 (floor) and no verdict, except that the
+65 km/h variant now also fails `supervised-fit` on hpc_loss: at 18.06 m/s a
+floor that overruns and the direct path's own settle (8376.33 ms each) do
+not fit 10 s. That is the variant's speed bound speaking, not a new fault
+of the base file; its expected verdict (`ladder-rung-budget`) still holds.
+The island's resume after a handover (island phase 15, S6) adds at most
+100 ms to the direct path's settle, outside the checker's sum: 9990.33 and
+26630.33 for the base file's two tight rows.
+The outputs quoted further down are from earlier releases (each paragraph
+names its own), before the supervised settles; `play_launch check
+<stem>.launch.xml --explain` with the pinned 0.21.0 gives the tables above.
 
 Each variant fails the comfortable-stop rung and nothing else. phase8-W30's
 board budget (the handler's hop 110 -> 206 ms) moved every total by 96 or

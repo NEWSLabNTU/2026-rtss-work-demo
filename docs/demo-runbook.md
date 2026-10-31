@@ -93,7 +93,10 @@ just contract-check    # the evaluation contracts, its CI job, under env -i
   about 7.7 min (the 1.85 GiB localrepo download is most of it); cached, a
   few seconds. The bare `sai-l3-autoware:1.5.0` tag on the demo host is W3's
   old image (no rmw_zenoh 0.1.10, no rclcpp patch): do not run it.
-- `contract-check` ends `<n> contract(s) checked; every verdict as expected`.
+- `contract-check` ends `<n> contract(s) checked; every verdict as expected`,
+  with the CI's pinned play_launch (0.21.0, rlm v0.2.6, since 2026-10-31:
+  the takeover contracts state the island's supervised comfortable stop and
+  floor, demo/l3/contracts/README.md).
 - The image launches Autoware with its own play_launch (0.12.0, the
   Dockerfile's `PLAY_LAUNCH_VERSION`): a launcher only. The checker of record
   is `contract-check`'s pinned wheel in `build/l3-ci`.
