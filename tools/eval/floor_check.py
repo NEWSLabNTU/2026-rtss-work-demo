@@ -94,6 +94,40 @@ def trace_checks(run_dir):
     return out, (r["observed"].get("floor") or {})
 
 
+def hold_wire(run_dir):
+    """island phase15-S7, floor-hold: what reached the host after the
+    vehicle-side fault: mrm_state MRM_FAILED / EMERGENCY_STOP, the island's
+    braking command still at its rate, the hazard lights still ENABLE."""
+    out = []
+    chk = lambda what, ok, detail="": out.append((what, bool(ok), detail))  # noqa: E731
+    ev, text, rows, cfg = render.load_run(run_dir)
+    vf = an._first(ev, an.isl("SUPERVISOR_VEHICLE_FAULT"))
+    t = vf["t_mono_ns"] if vf else None
+    chk("SUPERVISOR_VEHICLE_FAULT in the trace", t is not None)
+    if t is None:
+        return out, {}
+    mrm = [e for e in ev if e["source"] == "probe" and e.get("marker") == "mrm_state" and e["t_mono_ns"] > t]
+    failed = next((e for e in mrm if (e.get("value") or {}).get("state") == "MRM_FAILED"), None)
+    lag = None if failed is None else (failed["t_mono_ns"] - t) / 1e6
+    chk("mrm_state MRM_FAILED after the fault", failed is not None,
+        "never" if failed is None else f"{lag:.1f} ms after the fault, behaviour "
+        f"{failed['value'].get('behavior')}")
+    chk("the behaviour stays EMERGENCY_STOP", failed is not None and failed["value"].get("behavior") == "EMERGENCY_STOP"
+        and all((e.get("value") or {}).get("behavior") == "EMERGENCY_STOP" for e in mrm),
+        ", ".join(f"{e['value'].get('state')}/{e['value'].get('behavior')}" for e in mrm[:4]) or "-")
+    chk("no state after MRM_FAILED but MRM_FAILED", failed is not None and all(
+        (e.get("value") or {}).get("state") == "MRM_FAILED" for e in mrm if e["t_mono_ns"] >= failed["t_mono_ns"]),
+        f"{len(mrm)} mrm_state changes after the fault")
+    cmds = [e["t_mono_ns"] for e in ev if e["source"] == "probe" and e.get("marker") == "island_emergency_control_cmd"
+            and t < e["t_mono_ns"] <= t + 1_000_000_000]
+    chk("the island's braking command goes on (1 s after the fault)", len(cmds) >= 25, f"{len(cmds)} commands")
+    hz = an._last(ev, lambda e: e["source"] == "probe" and e.get("marker") == "island_hazard_lights_cmd",
+                  before=t + 1_000_000_000)
+    chk("the hazard lights command stays ENABLE", hz is not None and "ENABLE" in str(hz.get("value")),
+        "-" if hz is None else str(hz.get("value")))
+    return out, dict(fault_to_failed=lag, cmds_1s=len(cmds))
+
+
 def stall_after(run_dir, d):
     """floor-stall-after (island phase15-S6): the encore with the handler's
     fault tick overrun, so route 0 latches and the direct path brakes; the
@@ -180,6 +214,8 @@ def main():
     else:
         rec = [("the supervisor record (supervisor.bin)", False, "not read")]
     trc, f = trace_checks(run_dir)
+    wire, wv = hold_wire(run_dir) if kind == "hold" else ([], {})
+    trc = trc + wire
     ok = all(c[1] for c in rec + trc)
     print(f"floor {kind}: record (island_supervisor_record over SWD)")
     for what, good, detail in rec:
@@ -195,7 +231,9 @@ def main():
         # island, seeing the held speed, latched and then found the fault
         print(head + f", call -> standstill (the operator, unseen) {num('call_to_standstill')} ms, verdict -> "
               f"the direct path's due {num('verdict_to_due2')} ms, due2 -> vehicle fault "
-              f"{num('due2_to_vehicle_fault')} ms")
+              f"{num('due2_to_vehicle_fault')} ms, vehicle fault -> MRM_FAILED on the wire "
+              f"{'-' if wv.get('fault_to_failed') is None else format(wv['fault_to_failed'], '.1f')} ms, braking "
+              f"commands in the second after {wv.get('cmds_1s', '-')}")
     else:
         print(head + f", direct command -> standstill {num('direct_to_standstill')} ms, last sample -> "
               f"standstill {num('base_to_standstill')} ms")

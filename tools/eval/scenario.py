@@ -676,11 +676,14 @@ def run(act, log):
             # until then (FLOOR_HOLD_SECS after the fault, 12 s), else the
             # restore cancels the emergency stop before either due
             spin_for(max(0.0, float(ENV("FLOOR_HOLD_SECS", "12")) - (time.time() - t_inject)))
-        ok = st["mrm"] is not None and st["mrm"][0] in done and st["mrm"][1] == 2 \
+        # island phase15-S7: by then the island has found the vehicle-side
+        # fault and reports MRM_FAILED, the behaviour still EMERGENCY_STOP
+        final = (MrmState.MRM_FAILED,) if floor_held else done
+        ok = st["mrm"] is not None and st["mrm"][0] in final and st["mrm"][1] == 2 \
             and st["v"] is not None and abs(st["v"]) < 0.01
         why = f"mrm {st['mrm']} (2 = EMERGENCY_STOP), v {st['v']:.3f}" + \
             (" (stall: MRM_OPERATING from the supervisor's direct path accepted)" if stall else "") + \
-            (" (floor-hold: MRM_OPERATING accepted, the island never sees the standstill)" if floor_held else "")
+            (" (floor-hold: MRM_FAILED required, the island's vehicle-side fault)" if floor_held else "")
         c1 = (clock["sim"], clock["wall"])
         spin_for(hold)
         b.press("hpc-restore")
