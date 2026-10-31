@@ -89,8 +89,8 @@ just contract-check    # the evaluation contracts, its CI job, under env -i
   without it).
 - `l3-container` tags `sai-l3-autoware:1.5.0-c9-pl021` (main's overlay
   with phase9-C8's diagnostic graph timeout, play_launch 0.21.0; the tag
-  before 2026-10-31 was `1.5.0-c8`, play_launch 0.12.0, left on the demo
-  host), the tag `just l3-autoware`,
+  before 2026-10-31 was `1.5.0-c8`, play_launch 0.12.0, deleted from the
+  demo host 2026-11-01 with c8-p14, w9 and w24), the tag `just l3-autoware`,
   `demo/l3/container/run.sh` and run-board.sh all default to. A cold build is
   about 7.7 min (the 1.85 GiB localrepo download is most of it); cached, a
   few seconds. The bare `sai-l3-autoware:1.5.0` tag on the demo host is W3's
