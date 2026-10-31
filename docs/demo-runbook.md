@@ -202,6 +202,37 @@ tools/eval/run-board.sh --keep-boot b w2-b2
 resets it only after Autoware, the gate and the probe are up (step 6b): the
 island joins a running Autoware.
 
+### The floor acts (island phase 15, S4)
+
+The emergency stop is supervised to standstill (island route 3: the
+handler's emergency call + 4485 + 136 ms). Its three failures are injected
+on a test image of their own, built beside the gate image (the gate image
+carries none of the hooks):
+
+```sh
+third-party/safety-island/scripts/ienv.sh 'just board-build-floor-inject'
+tools/eval/run-board.sh floor-drop  s4-fd1   # the emergency operate request is not sent
+tools/eval/run-board.sh floor-stall s4-fs1   # the operator's tick stops once OPERATING
+tools/eval/run-board.sh floor-hold  s4-fh1   # the island sees 1000 mm/s (RB_FLOOR_HOLD_MM_S)
+```
+
+Each is the encore (HPC loss) with its word written over SWD
+(`violations.py floor-inject`) once the vehicle drives, and flashes
+`build-board-floor-inject/zephyr/zephyr.elf` unless `--elf` says otherwise.
+drop and stall end at standstill on the supervisor's direct path; hold ends
+in the latched vehicle-side fault, the braking command and hazard lights
+kept. `tools/eval/floor_check.py` judges the record and the trace
+(`<dir>/floor.txt`); the SUMMARY reads `floor-<kind> check PASS|FAIL`, and
+the table adds `floor <n>/<m> PASS`. Flash the gate image (a plain act)
+afterwards: the floor image is not the demo's.
+
+`floor-stall-after` is an observation, not a verdict (floor.txt says
+OBSERVED): act b with the comfortable stop made inert, so route 2 latches
+and the direct path brakes, and the emergency operator stalls only after
+it takes the command over. At the demo's goal it shows nothing yet: the
+vehicle reaches its goal about 17 s after the ODD exit, before route 2's
+due (about 21.4 s). The island's phase-15 doc, S4, has the results.
+
 The presenter's manual path (one terminal per part: `just l3-router`,
 `l3-autoware`, `l3-takeover`, `l3-peer` then reset the board, `l3-run`,
 `l3-rviz`, `l3-button`) is in demo/l3/README.md, "Run it". It uses the same

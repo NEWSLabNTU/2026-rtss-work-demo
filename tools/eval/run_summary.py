@@ -281,6 +281,7 @@ def table(d):
         note = r[4] if len(r) > 4 else ""
         return len(r) > 3 and r[3] == "n/a" and (
             r[0].startswith("settle at the observed") or "judged by the supervised rows" in note
+            or "judged by the floor rows" in note  # island phase15-S4
             or "wired to no brake" in note or "the island's ladder cannot run" in note
             or note.startswith("info"))  # phase11-S6: the lag per speed, a handover
     na = sum(1 for r in rows if apart(r))
@@ -292,7 +293,25 @@ def table(d):
            and r[3] in ("PASS", "FAIL")]
     if sup:
         s += f", supervised {sum(1 for r in sup if r[3] == 'PASS')}/{len(sup)} PASS"
+    fl = [r for r in rows if r[0].startswith("floor:") and len(r) > 3 and r[3] in ("PASS", "FAIL")]
+    if fl:
+        s += f", floor {sum(1 for r in fl if r[3] == 'PASS')}/{len(fl)} PASS"
     return s
+
+
+def floor(d, meta, v):
+    """island phase15-S4: a floor act (island.trace.meta `floor=`): its
+    FLOOR line (floor_check.py, floor.txt) after the act, and a PASS that
+    the record check FAILs reads FAIL."""
+    m = re.search(r"^floor=(\S+)", meta or "", re.M)
+    if not m:
+        return v, ""
+    t = read(d, "floor.txt")
+    x = re.search(r"^FLOOR [\w-]+: (PASS|FAIL|OBSERVED)", t or "", re.M)
+    got = x.group(1) if x else "-"
+    if v == "PASS" and got not in ("PASS", "OBSERVED"):
+        v = f"FAIL (the act PASS; floor check {got})"
+    return v, f" floor-{m.group(1)} check {got};"
 
 
 def supervisor(d):
@@ -413,7 +432,8 @@ def main():
         return 0
     v, carla = sim(d, meta, verdict(d))
     v = budget(d, v)
-    print(f"SUMMARY {run}{act}: {v}; {load(meta)}; {table(d)}; {trace_check(d)}; {stored(d)}; "
+    v, fl = floor(d, meta, v)
+    print(f"SUMMARY {run}{act}:{fl} {v}; {load(meta)}; {table(d)}; {trace_check(d)}; {stored(d)}; "
           f"{serial(d)}; {heap(d)}{asserted(d)}{supervisor(d)}{carla}")
     return 0
 
