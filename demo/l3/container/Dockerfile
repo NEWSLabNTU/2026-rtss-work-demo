@@ -182,7 +182,7 @@ LABEL org.newslab.sai.image="l3-autoware"
 
 # play_launch runs Autoware (>= 0.8.2; --container-mode observable) and is the
 # contract checker. Pinned to what the host runs.
-ARG PLAY_LAUNCH_VERSION=0.12.0
+ARG PLAY_LAUNCH_VERSION=0.21.0
 RUN pip3 install --no-cache-dir "play_launch==${PLAY_LAUNCH_VERSION}"
 
 # --- the account the entrypoint hands over to (autosdv's model) ---------------

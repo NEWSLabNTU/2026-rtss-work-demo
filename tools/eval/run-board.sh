@@ -131,8 +131,9 @@
 # RB_ACT (the act command, $act and $dir expanded), RB_SETTLE (15 s after
 # Startup complete), RB_JOIN_TIMEOUT (120 s), RB_AW_TIMEOUT (300 s),
 # RB_QEMU_SECS (900, QEMU's own bound), L3_PEER_TTY (the gateway's tty),
-# L3_IMAGE (the Autoware image; default sai-l3-autoware:1.5.0-c8, main's
-# overlay with phase9-C8's diagnostic graph, built by `L3_IMAGE=... just
+# L3_IMAGE (the Autoware image; default sai-l3-autoware:1.5.0-c9-pl021, main's
+# overlay with phase9-C8's diagnostic graph and play_launch 0.21.0 (1.5.0-c8,
+# play_launch 0.12.0, until 2026-10-31), built by `L3_IMAGE=... just
 # l3-container`, also the justfile's default since phase9-W21; before it
 # 1.5.0-w24, W24's C++ gate image, which lacks both
 # C8's graph and W18's hazard relay. On this host the bare tag
@@ -192,7 +193,7 @@
 # (docs/takeover-trace.md, section 9); W17 wrote them against the QEMU island.
 set -u
 # the image that starts; the same default as L3_IMAGE in just/l3-demo.just
-: "${L3_IMAGE:=sai-l3-autoware:1.5.0-c8}"
+: "${L3_IMAGE:=sai-l3-autoware:1.5.0-c9-pl021}"
 export L3_IMAGE
 target=board elf="" flash=1 dry=0 keep_link=0 keep_boot=0 link_down=0 late_join=0 sim=planning
 while [ $# -gt 0 ]; do
