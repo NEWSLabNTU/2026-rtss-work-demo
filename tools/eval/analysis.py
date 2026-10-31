@@ -270,7 +270,9 @@ def floor_kind(ev, t0):
         return FLOOR_INJECT[inj["value"]]
     for e in ev:
         if e["source"] == "scenario" and e["kind"] == "overrun_armed":
-            m = re.search(r"floor-inject\s.*?\b(drop|stall|hold)\b", str((e.get("value") or {}).get("cmd", "")))
+            # stall-after (island phase15-S6) is the encore's supervised
+            # rows, not route 3's: "stall" alone, not "stall-after"
+            m = re.search(r"floor-inject\s.*?\b(drop|stall|hold)\b(?!-)", str((e.get("value") or {}).get("cmd", "")))
             if m:
                 return m.group(1)
     return None
