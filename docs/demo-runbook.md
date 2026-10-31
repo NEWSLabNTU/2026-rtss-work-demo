@@ -81,14 +81,16 @@ In this checkout, the island built by section 2:
 
 ```sh
 just l3-host-ws        # build/l3-host-ws: overlay, takeover_demo, the C++ gate (~20 s)
-just l3-container      # the Autoware image, sai-l3-autoware:1.5.0-c8
+just l3-container      # the Autoware image, sai-l3-autoware:1.5.0-c9-pl021
 just contract-check    # the evaluation contracts, its CI job, under env -i
 ```
 
 - `l3-host-ws` is what run-board.sh's gate needs (its preflight refuses
   without it).
-- `l3-container` tags `sai-l3-autoware:1.5.0-c8` (main's overlay with
-  phase9-C8's diagnostic graph timeout), the tag `just l3-autoware`,
+- `l3-container` tags `sai-l3-autoware:1.5.0-c9-pl021` (main's overlay
+  with phase9-C8's diagnostic graph timeout, play_launch 0.21.0; the tag
+  before 2026-10-31 was `1.5.0-c8`, play_launch 0.12.0, left on the demo
+  host), the tag `just l3-autoware`,
   `demo/l3/container/run.sh` and run-board.sh all default to. A cold build is
   about 7.7 min (the 1.85 GiB localrepo download is most of it); cached, a
   few seconds. The bare `sai-l3-autoware:1.5.0` tag on the demo host is W3's
@@ -97,8 +99,9 @@ just contract-check    # the evaluation contracts, its CI job, under env -i
   with the CI's pinned play_launch (0.21.0, rlm v0.2.6, since 2026-10-31:
   the takeover contracts state the island's supervised comfortable stop and
   floor, demo/l3/contracts/README.md).
-- The image launches Autoware with its own play_launch (0.12.0, the
-  Dockerfile's `PLAY_LAUNCH_VERSION`): a launcher only. The checker of record
+- The image launches Autoware with its own play_launch (0.21.0, the
+  Dockerfile's `PLAY_LAUNCH_VERSION`, the CI pin's version): a launcher
+  only. The checker of record
   is `contract-check`'s pinned wheel in `build/l3-ci`.
 
 ## 4. Real-time limits (optional, measured without)

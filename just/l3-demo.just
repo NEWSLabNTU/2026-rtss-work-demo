@@ -102,7 +102,7 @@ l3-peer tty=L3_PEER_TTY baud="921600" stock="tcp/127.0.0.1:7447" port="7449" log
 # demo host, still names that old build (no rmw_zenoh 0.1.10, no rclcpp patch),
 # so `just l3-container` and run-board.sh used to disagree on what "the image"
 # is (phase9-W21). Bump this and run-board.sh's default together.
-L3_IMAGE := env("L3_IMAGE", "sai-l3-autoware:1.5.0-c8")
+L3_IMAGE := env("L3_IMAGE", "sai-l3-autoware:1.5.0-c9-pl021")
 L3_NAME := env("L3_NAME", "sai-l3")
 L3_HOST_WS := "build/l3-host-ws"
 

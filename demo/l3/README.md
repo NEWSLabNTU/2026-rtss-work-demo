@@ -18,7 +18,7 @@ the container on the host network and dials it; the island reaches it through
 the gateway router (W2, `just l3-peer`, on the host). RViz runs on the host.
 
 ```sh
-just l3-container                 # build the image, sai-l3-autoware:1.5.0-c8 (once; layers cached)
+just l3-container                 # build the image, sai-l3-autoware:1.5.0-c9-pl021 (once; layers cached)
 just l3-router                    # terminal 1: the stock router, 7447
 just l3-autoware                  # terminal 2: Autoware in the container
 just l3-takeover                  # terminal 3: the takeover nodes, same container
@@ -78,7 +78,8 @@ l3-autoware` (`run.sh` passes both through), with another `ROS_DOMAIN_ID`.
   diverted over the packaged one (W11, trap 2b);
 - `ZENOH_RUNTIME="(net: (worker_threads: 8))"` in the image ENV: zenoh's
   Net runtime gets 8 workers instead of 1 (W11, trap 2c);
-- `play_launch==0.12.0` from the package index;
+- `play_launch==0.21.0` from the package index (0.12.0 until 2026-10-31,
+  image tag `1.5.0-c8`; the launch command line did not change);
 - the `demo/host_ws` overlay and `takeover_demo`, colcon-built to
   `/opt/demo_ws/install`; the sample map at `/opt/demo/map` (fetched into `demo/map` by
   `demo/fetch-map.sh`, pinned commit and sha256, before the build);
