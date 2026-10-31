@@ -224,7 +224,9 @@ Each is the encore (HPC loss) with its word written over SWD
 `build-board-floor-inject/zephyr/zephyr.elf` unless `--elf` says otherwise.
 drop and stall end at standstill on the supervisor's direct path; hold ends
 in the latched vehicle-side fault, the braking command and hazard lights
-kept. `tools/eval/floor_check.py` judges the record and the trace
+kept, and (island phase 15, S7) mrm_state MRM_FAILED / EMERGENCY_STOP on
+the wire, which Autoware's vehicle_cmd_gate treats as the emergency it
+already was. `tools/eval/floor_check.py` judges the record and the trace
 (`<dir>/floor.txt`); the SUMMARY reads `floor-<kind> check PASS|FAIL`, and
 the table adds `floor <n>/<m> PASS`. Flash the gate image (a plain act)
 afterwards: the floor image is not the demo's.
