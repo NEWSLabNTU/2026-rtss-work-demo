@@ -4,7 +4,7 @@
 # inputs, into build/timeline/<id>/.
 #
 #   tools/eval/run-board.sh [options] a|b|encore <run-id>
-#   tools/eval/run-board.sh [options] floor-drop|floor-stall|floor-hold <run-id>
+#   tools/eval/run-board.sh [options] floor-drop|floor-stall|floor-hold|floor-stall-after <run-id>
 #
 # The floor acts (island phase15-S4) are the encore with one of the
 # emergency stop's failures injected over SWD once the vehicle drives, before
@@ -15,11 +15,15 @@
 #   floor-stall  the emergency operator's tick stops once it is OPERATING
 #   floor-hold   the speed the island sees is held at RB_FLOOR_HOLD_MM_S
 #                (1000): it never sees a standstill
-#   floor-stall-after  act b, not the encore: the comfortable stop made
-#                inert (RB_INERT's), route 2 latches, the direct path brakes,
-#                the emergency operator takes over and THEN stalls (an
-#                observation: what brakes after the handover; floor.txt says
-#                OBSERVED, not PASS/FAIL)
+#   floor-stall-after  the encore with the handler's fault tick overrun
+#                (RB_FLOOR_OVERRUN_MS, default 300, violations.py
+#                fault-overrun): route 0 latches, the direct path brakes,
+#                the emergency operator takes over on its first OPERATING
+#                tick and THEN stalls; the direct path must resume the slot
+#                (island phase15-S6) and stop the vehicle, no vehicle-side
+#                fault. Judged by the table (the supervised rows of route 0)
+#                and floor_check.py stall-after (the record and the probe's
+#                braking commands)
 # Route 3 (the floor's standstill, call + 4485 + 136 ms) must miss, latch the
 # output and start the direct path; drop and stall end at standstill on the
 # direct path, hold in the vehicle-side fault with the braking command and
@@ -227,12 +231,12 @@ if [ "$link_down" = 1 ]; then
     rm -f "$linkstate"; echo "run-board: the kept link is down"
     exit 0
 fi
-act="${1:?act: a|b|encore|floor-drop|floor-stall|floor-hold}"
+act="${1:?act: a|b|encore|floor-drop|floor-stall|floor-hold|floor-stall-after}"
 id="${2:?run id}"
 # island phase15-S4: a floor act is the encore with a floor failure injected
 floor=""
 case "$act" in floor-drop|floor-stall|floor-hold) floor="${act#floor-}"; act=encore;;
-    floor-stall-after) floor=stall-after; act=b;; esac
+    floor-stall-after) floor=stall-after; act=encore;; esac
 case "$act" in a|b|encore) ;; *) echo "run-board: act is a, b, encore or floor-drop|floor-stall|floor-hold|floor-stall-after" >&2; exit 2;; esac
 case "$target" in board|qemu) ;; *) echo "run-board: --target board|qemu" >&2; exit 2;; esac
 case "$sim" in planning|carla) ;; *) echo "run-board: --sim planning|carla" >&2; exit 2;; esac
@@ -350,8 +354,17 @@ if [ -n "$floor" ]; then
     fi
     export SCENARIO_FLOOR="$floor"
     export SCENARIO_FAULT_CMD="python3 $isl/tools/board/readout.py --target board --elf '$(readlink -f "$elf")' --out /dev/null --rearm-only && python3 $isl/tools/board/violations.py floor-inject --elf '$(readlink -f "$elf")' $floor $hold_arg"
-    # stall-after: route 2 must latch first (the comfortable stop made inert)
-    [ "$floor" = stall-after ] && SCENARIO_FAULT_CMD+=" && python3 $isl/tools/board/violations.py comfortable-inert --elf '$(readlink -f "$elf")'"
+    # stall-after (island phase15-S6): the output must latch before the
+    # operator takes over, so the handler's fault tick overruns (route 0, the
+    # hpc_loss reaction); the operator stalls after its takeover, and the
+    # direct path resumes. Was act b with the comfortable stop inert (S4),
+    # inconclusive: the vehicle reached its goal before route 2's due.
+    if [ "$floor" = stall-after ]; then
+        fov="${RB_FLOOR_OVERRUN_MS:-300}"
+        case "$fov" in [1-9][0-9]|[1-9][0-9][0-9]|1[0-9][0-9][0-9]|2000) ;;
+            *) echo "run-board: RB_FLOOR_OVERRUN_MS is 10..2000" >&2; exit 2;; esac
+        SCENARIO_FAULT_CMD+=" && python3 $isl/tools/board/violations.py fault-overrun --elf '$(readlink -f "$elf")' $fov"
+    fi
 fi
 : "${RB_GATE:=python3 tools/eval/scenario.py gate --log $dir/gate.jsonl}"
 : "${RB_PROBE:=python3 $isl/tools/board/probe.py --out $dir/probe.jsonl}"

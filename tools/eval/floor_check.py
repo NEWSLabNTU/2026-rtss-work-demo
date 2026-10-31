@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A floor act's verdict from the board's record and the trace (island phase15-S4).
 
-  floor_check.py <run dir> drop|stall|hold
+  floor_check.py <run dir> drop|stall|hold|stall-after
 
 run-board.sh runs it after the table on the floor acts (floor-drop,
 floor-stall, floor-hold: the encore with one of the emergency stop's failures
@@ -95,38 +95,74 @@ def trace_checks(run_dir):
 
 
 def stall_after(run_dir, d):
-    """floor-stall-after (act b): an observation, not a verdict. Route 2
-    latches, the direct path brakes, the emergency operator takes the command
-    over (handover) and then stalls. What reaches the vehicle after that, and
-    what route 3 makes of it."""
+    """floor-stall-after (island phase15-S6): the encore with the handler's
+    fault tick overrun, so route 0 latches and the direct path brakes; the
+    emergency operator takes the command over on its first OPERATING tick
+    and then stalls. PASS: the direct path resumes the operator's slot after
+    RESUME_PERIODS of its 33 ms period, the island's braking command keeps
+    reaching the vehicle, the vehicle stops, and route 3 records no miss and
+    no vehicle-side fault."""
+    out = []
+    chk = lambda what, ok, detail="": out.append((what, bool(ok), detail))  # noqa: E731
     ev, text, rows, cfg = render.load_run(run_dir)
+    if d.get("magic") != violations.SUP_MAGIC or "resumed_1" not in d:
+        chk("record has the resume words (island phase15-S6)", False,
+            f"magic {d.get('magic', 0):#x}, resumed_1 {d.get('resumed_1')}")
+        d = {}
     st = an._first(ev, an.isl("SUPERVISOR_INJECT", lambda a: a == 0xFFFFFFF9))
     t = st["t_mono_ns"] if st else None
-    cmds = [e for e in ev if e["source"] == "probe" and e.get("marker") == "island_emergency_control_cmd"]
-    after = [e for e in cmds if t is not None and e["t_mono_ns"] > t]
+    rs = an._first(ev, an.isl("SUPERVISOR_RESUME", lambda a: (a >> 28) == 1), after=t) if t is not None else None
+    t_rs = rs["t_mono_ns"] if rs else None
+    cmds = [e["t_mono_ns"] for e in ev if e["source"] == "probe" and e.get("marker") == "island_emergency_control_cmd"]
     stop = an.standstill(ev, t) if t is not None else None
     v_at = an.velocity_at(ev, t) if t is not None else None
-    r2 = (d.get("route") or [{}] * 4)[2]
-    r3 = (d.get("route") or [{}] * 4)[3] if len(d.get("route") or []) > 3 else {}
-    slot = (d.get("direct") or [{}, {}])[1]
-    out = [f"floor stall-after: observation (act b, the comfortable stop inert, the operator stalled after its handover)",
-           f"  latched {d.get('latched')} by {violations.SUP_CAUSE.get(d.get('latch_cause'), d.get('latch_cause'))}; "
-           f"route 2 verdicts {r2.get('fired')}",
-           f"  direct slot 1 (braking command): calls {slot.get('calls')}, handover {slot.get('handover')} at uptime "
-           f"{slot.get('handover_uptime_ms')} ms",
-           "  the stall (SUPERVISOR_INJECT 0xfffffff9): " + ("not in the trace" if t is None else
-           f"v {'-' if v_at is None else f'{v_at:.2f}'} m/s then; island braking commands received after it "
-           f"{len(after)} (last {((after[-1]['t_mono_ns'] - t) / 1e6) if after else 0:.0f} ms after); standstill "
-           + ("never" if stop is None else f"{(stop - t) / 1e6:.0f} ms after")),
-           f"  route 3: arms {r3.get('arms')}, verdicts {r3.get('fired')}, met at standstill {d.get('floor_met')}, "
-           f"vehicle_fault {d.get('vehicle_fault')} ({d.get('vehicle_fault_speed_mm_s')} mm/s), stale_at_due "
-           f"{d.get('stale_at_due')}",
-           f"  SWT0 first-timeout callbacks {d.get('swt_fires')}"]
-    print("\n".join(out))
-    print(f"FLOOR stall-after: OBSERVED; braking commands after the stall {len(after)}, standstill "
-          + ("never" if stop is None else f"{(stop - t) / 1e6:.0f} ms after the stall")
-          + f", route 3 verdicts {r3.get('fired')}, vehicle_fault {d.get('vehicle_fault')}")
-    return 0
+    ms = lambda a, b: None if a is None or b is None else (b - a) / 1e6  # noqa: E731
+    if d:
+        r0 = d["route"][0]
+        r3 = d["route"][3] if len(d["route"]) > 3 else {}
+        slot = (d.get("direct") or [{}, {}])[1]
+        periods = d.get("resume_periods", 0)
+        lim = periods * 33
+        chk("output latched by a route deadline", d["latched"] and d["latch_cause"] == 1,
+            f"latched {d['latched']}, cause {violations.SUP_CAUSE.get(d['latch_cause'], d['latch_cause'])}")
+        chk("route 0 (the hpc_loss reaction) missed its due", r0.get("fired", 0) >= 1,
+            f"verdicts {r0.get('fired')}"
+            + (f", first {r0['fire_verdict_us'] / 1000 - r0['fire_due_ms']:+.3f} ms after its due" if r0.get("fired") else ""))
+        chk("the operator took the braking command over", slot.get("handover") == 1,
+            f"handover {slot.get('handover')} at uptime {slot.get('handover_uptime_ms')} ms")
+        chk("the direct path resumed the operator's slot", d.get("resumed_1") == 1,
+            f"resumed at uptime {d.get('resume_uptime_ms_1')} ms, {d.get('resume_uptime_ms_1', 0) - slot.get('handover_uptime_ms', 0)} ms "
+            f"after the handover")
+        chk(f"after {periods} periods of silence (>= {lim} ms, at most a tick late)",
+            lim <= d.get("resume_silent_ms_1", 0) <= lim + 2, f"silent {d.get('resume_silent_ms_1')} ms")
+        chk("no route-3 miss", r3.get("fired", 0) == 0,
+            f"route 3 arms {r3.get('arms')}, verdicts {r3.get('fired')}, met {d.get('floor_met')}, deferred "
+            f"{d.get('floor_waits')}")
+        chk("no vehicle-side fault", not d["vehicle_fault"], f"vehicle_fault {d['vehicle_fault']}")
+        chk("route-3 dues judged on fresh kinematic_state", d["stale_at_due"] == 0, f"stale_at_due {d['stale_at_due']}")
+    chk("the stall in the trace (SUPERVISOR_INJECT 0xfffffff9)", t is not None,
+        "-" if t is None else f"v {'-' if v_at is None else f'{v_at:.2f}'} m/s then")
+    chk("SUPERVISOR_RESUME (slot 1) after it", t_rs is not None,
+        "-" if t_rs is None else f"{ms(t, t_rs):.2f} ms after the stall")
+    after = [c for c in cmds if t is not None and c > t and (stop is None or c <= stop)]
+    before = [c for c in cmds if t is not None and c <= t]
+    seq = before[-1:] + after
+    gaps = [(b - a) / 1e6 for a, b in zip(seq, seq[1:])]
+    chk("the island's braking command reaches the vehicle after the stall", len(after) > 0,
+        f"{len(after)} commands from the stall to standstill; longest gap {max(gaps) if gaps else 0:.1f} ms")
+    chk("its longest gap stays within the resume span + two periods", bool(gaps) and max(gaps) <= 99 + 2 * 33.34 + 20,
+        f"longest {max(gaps) if gaps else 0:.1f} ms (bound {99 + 2 * 33.34 + 20:.1f}, the probe's host clock)")
+    chk("standstill", stop is not None,
+        "never" if stop is None else f"{ms(t, stop):.0f} ms after the stall, {ms(t_rs, stop) or 0:.0f} ms after the resume")
+    ok = all(c[1] for c in out)
+    print("floor stall-after: record (island_supervisor_record over SWD) and trace")
+    for what, good, detail in out:
+        print(f"  {'PASS' if good else 'FAIL'} {what}: {detail}")
+    f = lambda v: "-" if v is None else f"{v:.2f}"  # noqa: E731
+    print(f"FLOOR stall-after: {'PASS' if ok else 'FAIL'}; stall -> resume {f(ms(t, t_rs))} ms (record: silent "
+          f"{d.get('resume_silent_ms_1', '-')} ms), resume -> standstill {f(ms(t_rs, stop))} ms, longest command gap "
+          f"{f(max(gaps) if gaps else None)} ms, vehicle_fault {d.get('vehicle_fault', '-')}")
+    return 0 if ok else 1
 
 
 def main():

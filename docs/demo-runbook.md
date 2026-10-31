@@ -226,12 +226,16 @@ kept. `tools/eval/floor_check.py` judges the record and the trace
 the table adds `floor <n>/<m> PASS`. Flash the gate image (a plain act)
 afterwards: the floor image is not the demo's.
 
-`floor-stall-after` is an observation, not a verdict (floor.txt says
-OBSERVED): act b with the comfortable stop made inert, so route 2 latches
-and the direct path brakes, and the emergency operator stalls only after
-it takes the command over. At the demo's goal it shows nothing yet: the
-vehicle reaches its goal about 17 s after the ODD exit, before route 2's
-due (about 21.4 s). The island's phase-15 doc, S4, has the results.
+`floor-stall-after` (island phase 15, S6) is the encore with the
+handler's fault tick overrun (`RB_FLOOR_OVERRUN_MS`, default 300), so route
+0 latches and the direct path brakes; the emergency operator takes the
+command over on its first OPERATING tick and then stalls. The direct path
+must resume the operator's slot after three of its periods (99 ms) and stop
+the vehicle, with no route-3 miss and no vehicle-side fault.
+`floor_check.py stall-after` judges the record (`resumed_1`,
+`resume_silent_ms_1`, `vehicle_fault`) and the probe's braking commands
+(the longest gap after the stall, standstill). It replaced S4's act b
+observation, which the goal ended before route 2's due.
 
 The presenter's manual path (one terminal per part: `just l3-router`,
 `l3-autoware`, `l3-takeover`, `l3-peer` then reset the board, `l3-run`,
