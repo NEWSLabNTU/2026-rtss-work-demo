@@ -59,7 +59,9 @@ RESPOND_AFTER (3), OBSERVE_SECS (30), MIN_SPEED (1.0), INIT_*/GOAL_* as
 tools/eval/scenario_driver.py. SCENARIO_FAULT_CMD (encore, phase11-S7): a command
 run once the vehicle drives, before the fault, that arms the handler's
 fault-tick overrun (run-board.sh RB_OVERRUN); an `overrun_armed` event
-records it.
+records it. SCENARIO_FLOOR (island phase15-S4, run-board.sh floor-*): the
+floor failure SCENARIO_FAULT_CMD injects; under `hold` the encore accepts
+MRM_OPERATING at standstill (the island never sees the standstill).
 
 SCENARIO_SIM=carla (CARLA demo unit C3, run-board.sh --sim carla): the world
 is CARLA's and an SSv2 scenario, started beside this act, poses, routes and
@@ -658,14 +660,27 @@ def run(act, log):
         # EMERGENCY_STOP and the braking command, and the act is judged on
         # that state at standstill.
         stall = "fault-overrun" in inject and inject.rstrip().endswith("stall")
-        done = (MrmState.MRM_OPERATING, MrmState.MRM_SUCCEEDED) if stall else (MrmState.MRM_SUCCEEDED,)
+        # island phase15-S4 (run-board.sh floor-hold): the island's view of
+        # the speed is held, so the handler never sees the standstill and
+        # never reports MRM_SUCCEEDED; the vehicle (this act's kinematic_state)
+        # stops all the same, and the record's vehicle-side fault is judged
+        # by floor_check.py.
+        floor_held = ENV("SCENARIO_FLOOR", "") == "hold"
+        done = (MrmState.MRM_OPERATING, MrmState.MRM_SUCCEEDED) if stall or floor_held else (MrmState.MRM_SUCCEEDED,)
         spin_for(observe, lambda: st["mrm"] and st["mrm"][0] in done and st["mrm"][1] == 2
                  and st["v"] is not None and abs(st["v"]) < 0.01)
         spin_for(1.0)
+        if floor_held:
+            # the island latches at route 3's due (call + 4621 ms) and finds
+            # the vehicle-side fault one span later: the HPC stays lost
+            # until then (FLOOR_HOLD_SECS after the fault, 12 s), else the
+            # restore cancels the emergency stop before either due
+            spin_for(max(0.0, float(ENV("FLOOR_HOLD_SECS", "12")) - (time.time() - t_inject)))
         ok = st["mrm"] is not None and st["mrm"][0] in done and st["mrm"][1] == 2 \
             and st["v"] is not None and abs(st["v"]) < 0.01
         why = f"mrm {st['mrm']} (2 = EMERGENCY_STOP), v {st['v']:.3f}" + \
-            (" (stall: MRM_OPERATING from the supervisor's direct path accepted)" if stall else "")
+            (" (stall: MRM_OPERATING from the supervisor's direct path accepted)" if stall else "") + \
+            (" (floor-hold: MRM_OPERATING accepted, the island never sees the standstill)" if floor_held else "")
         c1 = (clock["sim"], clock["wall"])
         spin_for(hold)
         b.press("hpc-restore")

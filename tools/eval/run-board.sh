@@ -4,6 +4,28 @@
 # inputs, into build/timeline/<id>/.
 #
 #   tools/eval/run-board.sh [options] a|b|encore <run-id>
+#   tools/eval/run-board.sh [options] floor-drop|floor-stall|floor-hold <run-id>
+#
+# The floor acts (island phase15-S4) are the encore with one of the
+# emergency stop's failures injected over SWD once the vehicle drives, before
+# the HPC loss (violations.py floor-inject, the island-floor-inject image:
+# `just island::board-build-floor-inject`, the default --elf for them; the
+# gate image has none of the words):
+#   floor-drop   the handler's emergency operate request is not sent
+#   floor-stall  the emergency operator's tick stops once it is OPERATING
+#   floor-hold   the speed the island sees is held at RB_FLOOR_HOLD_MM_S
+#                (1000): it never sees a standstill
+#   floor-stall-after  act b, not the encore: the comfortable stop made
+#                inert (RB_INERT's), route 2 latches, the direct path brakes,
+#                the emergency operator takes over and THEN stalls (an
+#                observation: what brakes after the handover; floor.txt says
+#                OBSERVED, not PASS/FAIL)
+# Route 3 (the floor's standstill, call + 4485 + 136 ms) must miss, latch the
+# output and start the direct path; drop and stall end at standstill on the
+# direct path, hold in the vehicle-side fault with the braking command and
+# the hazard lights kept. Judged by analysis.py's floor rows (the trace) and
+# tools/eval/floor_check.py (the SWD record, <dir>/floor.txt); a floor act
+# whose record check fails exits 1.
 #
 #   --target board|qemu   board (default): flash --elf with pyocd, the island
 #                         gateway on the UART (just l3-peer), reset. qemu: boot
@@ -205,9 +227,13 @@ if [ "$link_down" = 1 ]; then
     rm -f "$linkstate"; echo "run-board: the kept link is down"
     exit 0
 fi
-act="${1:?act: a|b|encore}"
+act="${1:?act: a|b|encore|floor-drop|floor-stall|floor-hold}"
 id="${2:?run id}"
-case "$act" in a|b|encore) ;; *) echo "run-board: act is a, b or encore" >&2; exit 2;; esac
+# island phase15-S4: a floor act is the encore with a floor failure injected
+floor=""
+case "$act" in floor-drop|floor-stall|floor-hold) floor="${act#floor-}"; act=encore;;
+    floor-stall-after) floor=stall-after; act=b;; esac
+case "$act" in a|b|encore) ;; *) echo "run-board: act is a, b, encore or floor-drop|floor-stall|floor-hold|floor-stall-after" >&2; exit 2;; esac
 case "$target" in board|qemu) ;; *) echo "run-board: --target board|qemu" >&2; exit 2;; esac
 case "$sim" in planning|carla) ;; *) echo "run-board: --sim planning|carla" >&2; exit 2;; esac
 if [ "$target" != board ] && [ $((keep_link + keep_boot + late_join)) -gt 0 ]; then
@@ -220,6 +246,7 @@ repo="$PWD"
 # trees live inside it (`just island::board-build`).
 isl="$repo/third-party/safety-island"
 [ -n "$elf" ] || elf=$([ "$target" = board ] && echo $isl/build-board/zephyr/zephyr.elf || echo $isl/build-qemu-trace/zephyr/zephyr.elf)
+[ -n "$floor" ] && [ "$elf" = "$isl/build-board/zephyr/zephyr.elf" ] && elf=$isl/build-board-floor-inject/zephyr/zephyr.elf
 dir="build/timeline/$id"
 out="$dir/island.trace"
 mon="$repo/$dir/qemu-monitor.sock"
@@ -307,6 +334,25 @@ if [ -n "${RB_INERT:-}" ]; then
     [ -z "${RB_OVERRUN:-}" ] || { echo "run-board: RB_INERT and RB_OVERRUN are separate acts" >&2; exit 2; }
     export SCENARIO_FAULT_CMD="python3 $isl/tools/board/readout.py --target board --elf '$(readlink -f "$elf")' --out /dev/null --rearm-only && python3 $isl/tools/board/violations.py comfortable-inert --elf '$(readlink -f "$elf")'"
 fi
+# island phase15-S4: the floor acts (header). The words are written like
+# RB_INERT's, after the trace window is re-armed, once the vehicle drives.
+if [ -n "$floor" ]; then
+    [ "$target" = board ] || { echo "run-board: the floor acts are for the board" >&2; exit 2; }
+    [ -z "${RB_OVERRUN:-}${RB_INERT:-}${RB_LATE_RETURN:-}" ] || { echo "run-board: a floor act is an act of its own (no RB_OVERRUN / RB_INERT / RB_LATE_RETURN)" >&2; exit 2; }
+    if [ "$sim" = carla ] && [ "$rb_trigger" != button ]; then
+        echo "run-board: a floor act with --sim carla needs RB_TRIGGER=button (armed before the fault)" >&2; exit 2
+    fi
+    hold_arg=""
+    if [ "$floor" = hold ]; then
+        hold_arg="${RB_FLOOR_HOLD_MM_S:-1000}"
+        case "$hold_arg" in [1-9]|[1-9][0-9]|[1-9][0-9][0-9]|[1-9][0-9][0-9][0-9]) ;;
+            *) echo "run-board: RB_FLOOR_HOLD_MM_S is 1..9999 mm/s" >&2; exit 2;; esac
+    fi
+    export SCENARIO_FLOOR="$floor"
+    export SCENARIO_FAULT_CMD="python3 $isl/tools/board/readout.py --target board --elf '$(readlink -f "$elf")' --out /dev/null --rearm-only && python3 $isl/tools/board/violations.py floor-inject --elf '$(readlink -f "$elf")' $floor $hold_arg"
+    # stall-after: route 2 must latch first (the comfortable stop made inert)
+    [ "$floor" = stall-after ] && SCENARIO_FAULT_CMD+=" && python3 $isl/tools/board/violations.py comfortable-inert --elf '$(readlink -f "$elf")'"
+fi
 : "${RB_GATE:=python3 tools/eval/scenario.py gate --log $dir/gate.jsonl}"
 : "${RB_PROBE:=python3 $isl/tools/board/probe.py --out $dir/probe.jsonl}"
 : "${RB_ACT:=python3 tools/eval/scenario.py run $act --log $dir/scenario.jsonl}"
@@ -354,7 +400,7 @@ l3() {
         SCENARIO_ACT_SOCKET="${SCENARIO_ACT_SOCKET:-}" TRIGGER_SECS="${TRIGGER_SECS:-180}" \
         SCENARIO_ODD_FILE="${SCENARIO_ODD_FILE:-}" SCENARIO_REARM_LEAD_S="${SCENARIO_REARM_LEAD_S:-4.0}" \
         SCENARIO_BUTTON_INJECT="${SCENARIO_BUTTON_INJECT:-0}" SCENARIO_FAULT_CMD="${SCENARIO_FAULT_CMD:-}" \
-        SCENARIO_LATE_CMD="${SCENARIO_LATE_CMD:-}" \
+        SCENARIO_LATE_CMD="${SCENARIO_LATE_CMD:-}" SCENARIO_FLOOR="${SCENARIO_FLOOR:-}" \
         bash -c "cd '$repo'; source demo/l3/container/bin/l3-env >/dev/null 2>&1; $*"
 }
 export -f l3
@@ -457,6 +503,7 @@ if [ "$dry" = 0 ]; then
       [ "$rb_trigger" = board ] && echo "button_inject=${SCENARIO_BUTTON_INJECT:-0}"
       [ -n "${RB_OVERRUN:-}" ] && echo "overrun=$RB_OVERRUN"
       [ -n "${RB_INERT:-}" ] && echo "inert=comfortable"
+      [ -n "$floor" ] && echo "floor=$floor"
       [ -n "${RB_LATE_RETURN:-}" ] && echo "late_return=$RB_LATE_RETURN"; } >> "$out.meta"
 fi
 start=$SECONDS
@@ -932,6 +979,11 @@ for l in open(sys.argv[1]):
     if e["kind"] == "verdict":
         v = e["value"]
         print("VERDICT: %s %s: v at the fault %.2f m/s; %s" % ("PASS" if v["ok"] else "FAIL", e["marker"], v["v0"], v["why"]))' "$dir/scenario.jsonl"
+fi
+# island phase15-S4: a floor act's SWD record and trace, against its kind
+if [ -n "$floor" ] && [ -z "$void" ]; then
+    python3 tools/eval/floor_check.py "$dir" "$floor" | tee "$dir/floor.txt"
+    [ "${PIPESTATUS[0]}" = 0 ] || { [ "$rc" = 0 ] && rc=1; }
 fi
 # phase9-U1: one line per run, from the files this run wrote
 python3 tools/eval/run_summary.py "$dir" | tee "$dir/summary.txt"
