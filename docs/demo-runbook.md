@@ -96,13 +96,18 @@ just contract-check    # the evaluation contracts, its CI job, under env -i
   few seconds. The bare `sai-l3-autoware:1.5.0` tag on the demo host is W3's
   old image (no rmw_zenoh 0.1.10, no rclcpp patch): do not run it.
 - `contract-check` ends `<n> contract(s) checked; every verdict as expected`,
-  with the CI's pinned play_launch (0.21.0, rlm v0.2.6, since 2026-10-31:
-  the takeover contracts state the island's supervised comfortable stop and
-  floor, demo/l3/contracts/README.md).
+  with the CI's pinned play_launch (0.22.0, rlm v0.3.1, since 2026-11-02;
+  0.21.0 since 2026-10-31: the takeover contracts state the island's
+  supervised comfortable stop and floor, demo/l3/contracts/README.md). The
+  15 verdicts are the same under both.
 - The image launches Autoware with its own play_launch (0.21.0, the
-  Dockerfile's `PLAY_LAUNCH_VERSION`, the CI pin's version): a launcher
-  only. The checker of record
-  is `contract-check`'s pinned wheel in `build/l3-ci`.
+  Dockerfile's `PLAY_LAUNCH_VERSION`): a launcher only, and it reads no
+  island contract. The checker of record is `contract-check`'s pinned wheel
+  in `build/l3-ci`. run-board.sh's budget table reads `play_launch check
+  --explain` from the HOST's PATH (`PLAY_LAUNCH_CHECK` overrides), which
+  must be >= 0.22.0 since island phase 16: the island contract's floor
+  states a response check (`supervise: { early: ... }`) that 0.21.0 does
+  not parse.
 
 ## 4. Real-time limits (optional, measured without)
 
@@ -208,10 +213,12 @@ tools/eval/run-board.sh --keep-boot b w2-b2
 resets it only after Autoware, the gate and the probe are up (step 6b): the
 island joins a running Autoware.
 
-### The floor acts (island phase 15, S4)
+### The floor acts (island phase 15, S4; phase 16)
 
 The emergency stop is supervised to standstill (island route 3: the
-handler's emergency call + 4485 + 136 ms). Its three failures are injected
+handler's emergency call + 4485 + 136 ms) and, since island phase 16, its
+response is checked first (route 4: the call + 1319 + 136 ms, the vehicle
+must have shed 0.25 m/s or stopped). Its three failures are injected
 on a test image of their own, built beside the gate image (the gate image
 carries none of the hooks):
 
@@ -225,11 +232,14 @@ tools/eval/run-board.sh floor-hold  s4-fh1   # the island sees 1000 mm/s (RB_FLO
 Each is the encore (HPC loss) with its word written over SWD
 (`violations.py floor-inject`) once the vehicle drives, and flashes
 `build-board-floor-inject/zephyr/zephyr.elf` unless `--elf` says otherwise.
-drop and stall end at standstill on the supervisor's direct path; hold ends
-in the latched vehicle-side fault, the braking command and hazard lights
-kept, and (island phase 15, S7) mrm_state MRM_FAILED / EMERGENCY_STOP on
-the wire, which Autoware's vehicle_cmd_gate treats as the emergency it
-already was. `tools/eval/floor_check.py` judges the record and the trace
+Since island phase 16 every one of them is caught by route 4 at the
+response bound, 1455 ms after the emergency call, not by route 3 at 4621:
+drop and stall end at standstill on the supervisor's direct path, whose own
+response check is met (no false early verdict); hold ends in the latched
+vehicle-side fault at route 4's second verdict, one response span (1455 ms)
+after the first, the braking command and hazard lights kept, and (island
+phase 15, S7) mrm_state MRM_FAILED / EMERGENCY_STOP on the wire, which
+Autoware's vehicle_cmd_gate treats as the emergency it already was. `tools/eval/floor_check.py` judges the record and the trace
 (`<dir>/floor.txt`); the SUMMARY reads `floor-<kind> check PASS|FAIL`, and
 the table adds `floor <n>/<m> PASS`. Flash the gate image (a plain act)
 afterwards: the floor image is not the demo's.
@@ -239,7 +249,7 @@ handler's fault tick overrun (`RB_FLOOR_OVERRUN_MS`, default 300), so route
 0 latches and the direct path brakes; the emergency operator takes the
 command over on its first OPERATING tick and then stalls. The direct path
 must resume the operator's slot after three of its periods (99 ms) and stop
-the vehicle, with no route-3 miss and no vehicle-side fault.
+the vehicle, with no route-3 or route-4 miss and no vehicle-side fault.
 `floor_check.py stall-after` judges the record (`resumed_1`,
 `resume_silent_ms_1`, `vehicle_fault`) and the probe's braking commands
 (the longest gap after the stall, standstill). It replaced S4's act b

@@ -12,13 +12,16 @@ The record (<run dir>/supervisor.bin, island_supervisor_record read over SWD
 in the act's halted readout; decoded by the island's violations.py):
   - the output latched by a route deadline (cause 1), SWT0 never fired (the
     stall leaves the level spinning: route 3 is what must see it);
-  - route 3 (the floor): its first verdict within the detection delay of its
-    due, one miss that latched the direct path (floor_latches 1), the
-    operator's direct slot called;
-  - drop/stall: exactly one route-3 verdict and no vehicle-side fault (the
-    direct path stopped the vehicle before its own due);
-  - hold: a second verdict and the vehicle-side fault, at the held speed;
-  - no route-3 due judged without a fresh kinematic_state (stale_at_due 0).
+  - route 4 (island phase16, the floor's response check): the first floor
+    verdict, within the detection delay of its due, one miss that latched
+    the direct path (response_latches 1), the operator's direct slot called;
+    route 3 never missed (the response check came first);
+  - drop/stall: exactly one route-4 verdict, the direct path's own response
+    check met, route 3 ended at standstill with no miss (the handler clears
+    it when it sees the standstill), and no vehicle-side fault;
+  - hold: a second route-4 verdict and the vehicle-side fault found by route
+    4, at the held speed;
+  - no floor due judged without a fresh kinematic_state (stale_at_due 0).
 
 The trace (analysis.py's floor rows, the table's `floor:` terms): every
 judged row PASS and none missing an observation.
@@ -44,32 +47,44 @@ def record_checks(d, kind, hold_mm_s, det):
     if d.get("magic") != violations.SUP_MAGIC:
         chk("record initialised", False, f"magic {d.get('magic', 0):#x}")
         return out
-    if "floor_stage" not in d or len(d.get("route") or []) < 4:
-        chk("record has route 3 (island phase15-S2)", False, "an image before route 3")
+    if "floor_stage" not in d or len(d.get("route") or []) < 5 or "response_latches" not in d:
+        chk("record has route 4 (island phase16)", False, "an image before the response check")
         return out
     r3 = d["route"][3]
+    r4 = d["route"][4]
     chk("output latched by a route deadline", d["latched"] and d["latch_cause"] == 1,
         f"latched {d['latched']}, cause {violations.SUP_CAUSE.get(d['latch_cause'], d['latch_cause'])}")
     chk("SWT0 did not fire", d["swt_fires"] == 0, f"first-timeout callbacks {d['swt_fires']}")
-    late = None if not r3["fired"] else r3["fire_verdict_us"] / 1000.0 - r3["fire_due_ms"]
-    chk("route 3 verdict within the detection delay of its due",
+    late = None if not r4["fired"] else r4["fire_verdict_us"] / 1000.0 - r4["fire_due_ms"]
+    chk("route 4 (the response check) verdict within the detection delay of its due",
         late is not None and 0 <= late <= det,
-        "no verdict" if late is None else f"verdict {late:+.3f} ms after the due at {r3['fire_due_ms']} ms "
+        "no verdict" if late is None else f"verdict {late:+.3f} ms after the due at {r4['fire_due_ms']} ms "
         f"(detection delay {det:g} ms)")
-    chk("one route-3 miss latched the direct path", d["floor_latches"] == 1, f"floor_latches {d['floor_latches']}")
+    chk("one route-4 miss latched the direct path", d["response_latches"] == 1,
+        f"response_latches {d['response_latches']}, floor_latches {d['floor_latches']}, armed against "
+        f"{d['response_ref_mm_s']} mm/s, shed at the last verdict {d['response_last_shed_mm_s']} mm/s")
+    chk("route 3 never missed (the response check came first)", r3["fired"] == 0 and d["floor_latches"] == 0,
+        f"route 3 verdicts {r3['fired']}, floor_latches {d['floor_latches']}")
     slot = (d.get("direct") or [{}, {}])[1]
     chk("the operator's direct slot braked", slot.get("calls", 0) > 0,
         f"calls {slot.get('calls', 0)}, handover {slot.get('handover', 0)}")
-    chk("route-3 dues judged on fresh kinematic_state", d["stale_at_due"] == 0,
+    chk("floor dues judged on fresh kinematic_state", d["stale_at_due"] == 0,
         f"stale_at_due {d['stale_at_due']}"
         + (f"; dues re-armed before any kinematic_state since boot {d['floor_unseen']}" if "floor_unseen" in d else ""))
     if kind in ("drop", "stall"):
-        chk("one route-3 verdict", r3["fired"] == 1, f"verdicts {r3['fired']}")
+        chk("one route-4 verdict", r4["fired"] == 1, f"verdicts {r4['fired']}")
+        chk("the direct path's response check met (no false early verdict)", d["response_met"] >= 1,
+            f"response_met {d['response_met']}, waits {d['response_waits']}")
+        chk("route 3 ended at standstill without a miss (met, or cleared by the handler)",
+            r3["fired"] == 0 and not r3["armed"] and (d["floor_met"] >= 1 or r3["dones"] >= 1),
+            f"route 3 arms {r3['arms']}, dones {r3['dones']}, met {d['floor_met']}, armed {r3['armed']}")
         chk("no vehicle-side fault", not d["vehicle_fault"], f"vehicle_fault {d['vehicle_fault']}")
     else:
-        chk("a second route-3 verdict (the direct path's due)", r3["fired"] >= 2, f"verdicts {r3['fired']}")
+        chk("a second route-4 verdict (the direct path's response check)", r4["fired"] >= 2, f"verdicts {r4['fired']}")
         chk("vehicle-side fault latched", d["vehicle_fault"] == 1,
             f"vehicle_fault {d['vehicle_fault']} at uptime {d['vehicle_fault_uptime_ms']} ms")
+        chk("found by route 4 (the response check)", d.get("vehicle_fault_route") == 4,
+            f"vehicle_fault_route {d.get('vehicle_fault_route')}")
         chk("at the held speed", d["vehicle_fault_speed_mm_s"] == hold_mm_s,
             f"{d['vehicle_fault_speed_mm_s']} mm/s, held {hold_mm_s}")
     return out
@@ -84,7 +99,7 @@ def trace_checks(run_dir):
     out = []
     fl = [v for v in r["verdicts"] if v["term"].startswith("floor:")]
     if not fl:
-        out.append(("floor rows", False, "no route-3 edges in the trace (floor_kind found none)"))
+        out.append(("floor rows", False, "no floor-route edges in the trace (floor_kind found none)"))
     for v in fl:
         if v["note"].startswith("info"):
             continue
@@ -172,6 +187,10 @@ def stall_after(run_dir, d):
         chk("no route-3 miss", r3.get("fired", 0) == 0,
             f"route 3 arms {r3.get('arms')}, verdicts {r3.get('fired')}, met {d.get('floor_met')}, deferred "
             f"{d.get('floor_waits')}")
+        r4 = d["route"][4] if len(d["route"]) > 4 else {}
+        chk("no route-4 miss (island phase16: the response check met)", r4.get("fired", 0) == 0,
+            f"route 4 arms {r4.get('arms')}, verdicts {r4.get('fired')}, met {d.get('response_met')}, deferred "
+            f"{d.get('response_waits')}, no reference {d.get('response_unref')}")
         chk("no vehicle-side fault", not d["vehicle_fault"], f"vehicle_fault {d['vehicle_fault']}")
         chk("route-3 dues judged on fresh kinematic_state", d["stale_at_due"] == 0, f"stale_at_due {d['stale_at_due']}")
     chk("the stall in the trace (SUPERVISOR_INJECT 0xfffffff9)", t is not None,

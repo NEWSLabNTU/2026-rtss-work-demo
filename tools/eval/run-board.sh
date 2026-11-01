@@ -24,10 +24,12 @@
 #                fault. Judged by the table (the supervised rows of route 0)
 #                and floor_check.py stall-after (the record and the probe's
 #                braking commands)
-# Route 3 (the floor's standstill, call + 4485 + 136 ms) must miss, latch the
-# output and start the direct path; drop and stall end at standstill on the
-# direct path, hold in the vehicle-side fault with the braking command and
-# the hazard lights kept. Judged by analysis.py's floor rows (the trace) and
+# Route 4 (island phase 16, the floor's response check, call + 1319 + 136 ms:
+# shed 0.25 m/s or stop) must miss before route 3 (the floor's standstill,
+# call + 4485 + 136 ms) does, latch the output and start the direct path;
+# drop and stall end at standstill on the direct path, whose own response
+# check is met, hold in the vehicle-side fault at route 4's second verdict
+# with the braking command and the hazard lights kept. Judged by analysis.py's floor rows (the trace) and
 # tools/eval/floor_check.py (the SWD record, <dir>/floor.txt); a floor act
 # whose record check fails exits 1.
 #
