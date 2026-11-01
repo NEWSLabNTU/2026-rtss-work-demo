@@ -73,6 +73,15 @@ FLOOR_INJECT = {0xFFFFFFFC: "drop", 0xFFFFFFFB: "stall", 0xFFFFFFFA: "hold"}
 # 4484.33 rounded up) + the standstill observation. The direct path's own due
 # after a miss is the same span from the verdict.
 FLOOR_DUE_MS = 4485.0 + STANDSTILL_OBSERVE_MS
+# island phase16: route 4, the floor's response check (the contract's
+# `early: { within: 1319ms, drop: 0.25 m/s }`), armed with route 3 at each of
+# its starts: due = start + CONFIG_ISLAND_SUPERVISOR_EMERGENCY_RESPONSE_MS +
+# the observation. A vehicle that has not slowed by then gets route 3's miss
+# early, so on drop/stall/hold the first floor verdict is route 4's.
+FLOOR_RESPONSE_DUE_MS = 1319.0 + STANDSTILL_OBSERVE_MS
+# The due a floor verdict judged, from its route: 3 the settle, 4 the response.
+FLOOR_ROUTE_DUE_MS = {3: FLOOR_DUE_MS, 4: FLOOR_RESPONSE_DUE_MS}
+FLOOR_ROUTES = (3, 4)
 
 
 def settle_profiles(explain):
@@ -279,18 +288,22 @@ def floor_kind(ev, t0):
 
 
 def floor_edges(ev, kind, base, call, E):
-    """island phase15-S4: route 3 on an injected floor failure, host ns into
-    E (floor_*) and the observations (ms). Route 3 is armed at the handler's
-    emergency call (`call`, its CALL marker); its first verdict latches the
-    output and starts the direct path; a vehicle-side fault is its second
-    verdict (the direct path's own due) and SUPERVISOR_VEHICLE_FAULT."""
+    """island phase15-S4: the floor's routes on an injected floor failure,
+    host ns into E (floor_*) and the observations (ms). Route 3 (the settle)
+    and, since island phase16, route 4 (its response check) are armed at the
+    handler's emergency call (`call`, its CALL marker); the first floor
+    verdict (route 4's on a vehicle that does not slow) latches the output
+    and starts the direct path; a vehicle-side fault is the next one (the
+    direct path's own due) and SUPERVISOR_VEHICLE_FAULT. Route 4's verdicts
+    are traced as SUPERVISOR_RESPONSE (verdict << 28 | the speed shed)."""
     def t_of(e):
         return e["t_mono_ns"] if e else None
     d = lambda a, b: None if a is None or b is None else (b - a) / 1e6  # noqa: E731
     after = base if base is not None else call
     inj = _first(ev, isl("SUPERVISOR_INJECT", lambda a: a in FLOOR_INJECT), after=(after or 0) - 10_000_000_000)
-    v1 = _first(ev, isl("SUPERVISOR_DEADLINE", lambda a: (a >> 28) == 3), after=after)
-    v2 = _first(ev, isl("SUPERVISOR_DEADLINE", lambda a: (a >> 28) == 3), after=v1["t_mono_ns"] + 1) if v1 else None
+    v1 = _first(ev, isl("SUPERVISOR_DEADLINE", lambda a: (a >> 28) in FLOOR_ROUTES), after=after)
+    v2 = (_first(ev, isl("SUPERVISOR_DEADLINE", lambda a: (a >> 28) in FLOOR_ROUTES), after=v1["t_mono_ns"] + 1)
+          if v1 else None)
     sse = _first(ev, isl("SUPERVISOR_SAFE_STATE"), after=after)
     vf = _first(ev, isl("SUPERVISOR_VEHICLE_FAULT"), after=after)
     de = direct_edges(ev, after)
@@ -302,6 +315,10 @@ def floor_edges(ev, kind, base, call, E):
     E["floor_direct_cmd"], E["floor_handover_cmd"] = de[1]
     E["floor_direct_state"], E["floor_handover_state"] = de[0]
     E["floor_vehicle_fault"] = t_of(vf)
+    # island phase16: route 4's verdicts after the first floor verdict (the
+    # direct path's own response check), as (verdict, shed mm/s)
+    resp_after = [((e["value"] >> 28) & 0xF, e["value"] & 0x0FFFFFFF) for e in ev
+                  if v1 is not None and e["t_mono_ns"] > v1["t_mono_ns"] and isl("SUPERVISOR_RESPONSE")(e)]
     # standstill on the host's kinematic_state: after the direct path's first
     # braking command for drop/stall (the operator never braked); for hold the
     # operator braked and the vehicle stopped before route 3's due, so the
@@ -322,6 +339,8 @@ def floor_edges(ev, kind, base, call, E):
     vhaz = _last(ev, probe("vehicle_hazard_lights"), before=t_vf + 1_000_000_000) if t_vf is not None else None
     return dict(kind=kind, inject=inj["value"] if inj else None,
                 route=None if v1 is None else v1["value"] >> 28,
+                route2=None if v2 is None else v2["value"] >> 28,
+                response_after=resp_after,
                 call_to_due=d(call, E["floor_due"]), due_to_verdict=d(E["floor_due"], E["floor_verdict"]),
                 due_to_safe=d(E["floor_due"], E["floor_safe_state"]),
                 due_to_direct=d(E["floor_due"], E["floor_direct_cmd"]),
@@ -500,7 +519,7 @@ def analyze(ev, rows, explain="", windows=None, entry_speed=None):
         # floor_edges / floor_rows, not by route 0's rows below.
         floor = floor_kind(ev, t0)
         E["sup_inject"] = t_of(_first(ev, isl("SUPERVISOR_INJECT", lambda a: a not in FLOOR_INJECT), after=base))
-        dle = _first(ev, isl("SUPERVISOR_DEADLINE", lambda a: (a >> 28) != 3), after=base)
+        dle = _first(ev, isl("SUPERVISOR_DEADLINE", lambda a: (a >> 28) not in FLOOR_ROUTES), after=base)
         E["sup_verdict"] = t_of(dle)
         sse = _first(ev, isl("SUPERVISOR_SAFE_STATE"), after=base) if floor is None else None
         E["sup_safe_state"] = t_of(sse)
@@ -826,12 +845,15 @@ def supervised_rows(add, out, r, fl):
     handover_rows(out, o, by)
 
 
-def floor_overrun_total(r):
+def floor_overrun_total(r, route=3):
     """The checker's overrun row of the floor (play_launch 0.21.0, island
     phase15-S1): hpc_loss's emergency_stop row whose supervised term is the
-    emergency operator's settle, as (total, ftti), or (None, None)."""
+    emergency operator's settle, as (total, ftti), or (None, None). For a
+    route-4 verdict (island phase16) the response check's own row
+    (play_launch 0.22.0, `<settle>.supervise.early`)."""
     for (rung, term), row in (r.get("overrun") or {}).items():
-        if rung == "emergency_stop" and term and "mrm_emergency_stop_operator" in term:
+        if rung == "emergency_stop" and term and "mrm_emergency_stop_operator" in term \
+                and term.endswith(".supervise.early") == (route == 4):
             return row.get("total"), row.get("ftti")
     return None, None
 
@@ -850,23 +872,32 @@ def floor_rows(add, out, r, fl, f):
     command still published and the hazard lights on after it."""
     tick, switch, src = tl.supervision_ms()
     det = tick + switch
-    by = "supervisor (route 3), trace"
+    rt = f.get("route") or 3
+    due_ms = FLOOR_ROUTE_DUE_MS.get(rt, FLOOR_DUE_MS)
+    by = f"supervisor (route {rt}), trace"
     note = f"detection delay = tick {tick:g} + switch {switch:g} ({src})"
     ctd = f.get("call_to_due")
-    out.append(dict(term="floor: emergency call -> route 3 due", observed=ctd, declared=f"[{FLOOR_DUE_MS - 2:.0f}, {FLOOR_DUE_MS:.0f}]",
-                    ok=None if ctd is None else FLOOR_DUE_MS - 2 <= ctd <= FLOOR_DUE_MS,
-                    note=f"EMERGENCY_MS 4485 + observation {STANDSTILL_OBSERVE_MS:.0f}; armed in whole ms", by=by))
-    add("floor: due -> route 3 verdict", f.get("due_to_verdict"), det, note, by=by)
+    # island phase16: on a vehicle that does not slow, route 4 (the response
+    # check) is the first floor verdict, at call + 1319 + the observation
+    out.append(dict(term="floor: first verdict by the response check (route 4)", observed=f"route {f.get('route')}",
+                    declared="route 4", ok=f.get("route") == 4,
+                    note="the vehicle did not slow by the response check", by=by))
+    out.append(dict(term=f"floor: emergency call -> route {rt} due", observed=ctd,
+                    declared=f"[{due_ms - 2:.0f}, {due_ms:.0f}]",
+                    ok=None if ctd is None else due_ms - 2 <= ctd <= due_ms,
+                    note=(f"EMERGENCY_RESPONSE_MS 1319" if rt == 4 else "EMERGENCY_MS 4485")
+                    + f" + observation {STANDSTILL_OBSERVE_MS:.0f}; armed in whole ms", by=by))
+    add(f"floor: due -> route {rt} verdict", f.get("due_to_verdict"), det, note, by=by)
     cause = {1: "route deadline", 2: "SWT0 first timeout", 3: "the executor's reaction hook"}.get(f.get("cause"), f.get("cause"))
     add("floor: due -> safe-state output", f.get("due_to_safe"), det, f"cause {cause}", by=by)
-    out.append(dict(term="floor: latched by route 3", observed=cause or "none", declared="route deadline",
+    out.append(dict(term=f"floor: latched by route {rt}", observed=cause or "none", declared="route deadline",
                     ok=f.get("cause") == 1, note="", by=by))
     add("floor: due -> braking command (direct path)", f.get("due_to_direct"), det,
         "the reaction thread's first braking command", by=by)
     if f["kind"] != "hold":
         add("floor: direct command -> standstill", f.get("direct_to_standstill"), fl.get("settle"),
             "the emergency settle at the entry speed bound, settle + response", by=by)
-        tot, ftti = floor_overrun_total(r)
+        tot, ftti = floor_overrun_total(r, rt)
         add("floor: total (last sample -> standstill)", f.get("base_to_standstill"), tot,
             "the checker's overrun row of the floor" if tot is not None else "no overrun row in the run's --explain",
             by=by)
@@ -875,11 +906,19 @@ def floor_rows(add, out, r, fl, f):
                         + (", VEHICLE_FAULT" if f.get("due2_to_vehicle_fault") is not None else ""),
                         declared="1 verdict", ok=f["verdicts"] == 1 and f.get("due2_to_vehicle_fault") is None,
                         note="the direct path stopped the vehicle before its own due", by=by))
+        # island phase16: the direct path's own response check finds it
+        # slowing: no false early verdict on the island's braking command
+        ra = f.get("response_after") or []
+        out.append(dict(term="floor: the direct path's response check met (no false early verdict)",
+                        observed=", ".join(f"verdict {v} shed {mm} mm/s" for v, mm in ra) or "none",
+                        declared="verdict 0", ok=bool(ra) and all(v == 0 for v, _ in ra),
+                        note="SUPERVISOR_RESPONSE after the latch: 0 met", by=by))
     else:
         v2 = f.get("verdict_to_due2")
-        out.append(dict(term="floor: verdict -> the direct path's due", observed=v2,
-                        declared=f"[{FLOOR_DUE_MS - 1:.0f}, {FLOOR_DUE_MS + 1:.0f}]",
-                        ok=None if v2 is None else FLOOR_DUE_MS - 1 <= v2 <= FLOOR_DUE_MS + 1,
+        due2 = FLOOR_ROUTE_DUE_MS.get(f.get("route2") or rt, FLOOR_DUE_MS)
+        out.append(dict(term=f"floor: verdict -> the direct path's due (route {f.get('route2')})", observed=v2,
+                        declared=f"[{due2 - 1:.0f}, {due2 + 1:.0f}]",
+                        ok=None if v2 is None else due2 - 1 <= v2 <= due2 + 1,
                         note="re-armed once at the verdict", by=by))
         add("floor: due -> second verdict", f.get("due2_to_verdict2"), det, note, by=by)
         add("floor: due -> SUPERVISOR_VEHICLE_FAULT", f.get("due2_to_vehicle_fault"), det,
@@ -1160,68 +1199,88 @@ def selftest_supervised(check):
 
 
 def selftest_floor(check):
-    """island phase15-S4: the floor rows of the three injected encores, on
-    synthetic events (island clock = host clock - 5 s)."""
+    """island phase15-S4, phase16: the floor rows of the three injected
+    encores, on synthetic events (island clock = host clock - 5 s). Since
+    phase16 the first floor verdict is route 4's (the response check)."""
     M, off = 1_000_000, 5000
     isl_ev = lambda t, m, v=0: dict(t_mono_ns=int((t + off) * M), island_ns=int(t * M), source="island",  # noqa: E731
                                     kind="marker", marker=m, value=v)
     vel = lambda t, v: dict(t_mono_ns=int((t + off) * M), source="probe", kind="velocity", value=v)  # noqa: E731
     smp = lambda t, m, v: dict(t_mono_ns=int((t + off) * M), source="probe", kind="sample", marker=m, value=v)  # noqa: E731
     take = "TAKE_MRM_HANDLER_OPERATION_MODE_AVAILABILITY"
+    term = "nodes.mrm_emergency_stop_operator.timers.on_timer.safe_state.settle"
     rows = [dict(hazard="hpc_loss", rung="emergency_stop", role="floor", detect=500.0, windows=0.0,
                  route=205.0, settle=4484.33, total=5228.67, ftti=10000.0),
             dict(hazard="hpc_loss", rung="emergency_stop", role="overrun", detect=500.0, windows=0.0,
-                 route=0.0, settle=4484.33, total=9890.33, ftti=10000.0,
-                 term="nodes.mrm_emergency_stop_operator.timers.on_timer.safe_state.settle")]
-    # drop: the call at 1600.3 arms route 3 at uptime 1600 + 4621 = 6221
+                 route=0.0, settle=4484.33, total=9890.33, ftti=10000.0, term=term),
+            dict(hazard="hpc_loss", rung="emergency_stop", role="overrun", detect=500.0, windows=0.0,
+                 route=0.0, settle=4484.33, total=6725.0, ftti=10000.0, term=term + ".supervise.early")]
+    # drop: the call at 1600.3 arms route 3 (due 6221) and route 4 at uptime
+    # 1600 + 1455 = 3055; route 4 misses, the direct path brakes, its own
+    # response check (due 4510) finds the vehicle slowing
     base = [isl_ev(900, take, 1), vel(950, 4.2),
             dict(t_mono_ns=(1000 + off) * M, source="scenario", kind="inject", marker="hpc_loss", value=None),
             isl_ev(1600.3, "CALL_MRM_HANDLER_EMERGENCY_STOP_OPERATE", 1),
             isl_ev(1600.4, "SUPERVISOR_INJECT", 0xFFFFFFFC),
-            vel(6000, 4.2), isl_ev(6221.3, "SUPERVISOR_DEADLINE", (3 << 28) | 6221),
-            isl_ev(6221.4, "SUPERVISOR_SAFE_STATE", 1), isl_ev(6221.5, "SUPERVISOR_DIRECT", 0),
-            isl_ev(6221.6, "SUPERVISOR_DIRECT", 1 << 28), isl_ev(6300, "SUPERVISOR_HANDOVER", 0),
-            vel(9000, 0.0)]
+            vel(3000, 4.2), isl_ev(3055.3, "SUPERVISOR_RESPONSE", (1 << 28) | 0),
+            isl_ev(3055.31, "SUPERVISOR_DEADLINE", (4 << 28) | 3055),
+            isl_ev(3055.4, "SUPERVISOR_SAFE_STATE", 1), isl_ev(3055.5, "SUPERVISOR_DIRECT", 0),
+            isl_ev(3055.6, "SUPERVISOR_DIRECT", 1 << 28), isl_ev(3100, "SUPERVISOR_HANDOVER", 0),
+            isl_ev(4510.3, "SUPERVISOR_RESPONSE", (0 << 28) | 1300),
+            vel(5834.0, 0.0)]
     r = analyze(sorted(base, key=lambda e: e["t_mono_ns"]), rows)
     by = {v["term"]: v for v in r["verdicts"]}
     f = r["observed"].get("floor") or {}
-    check(f"floor drop: kind {f.get('kind')}, call -> due {f.get('call_to_due')}",
-          f.get("kind") == "drop" and abs(f["call_to_due"] - 4620.7) < 1e-6
-          and by["floor: emergency call -> route 3 due"]["ok"] is True)
-    check("floor drop: due -> verdict / safe / direct within tick + switch, latched by route 3",
-          all(by[t]["ok"] is True for t in ("floor: due -> route 3 verdict", "floor: due -> safe-state output",
+    check(f"floor drop: kind {f.get('kind')}, route {f.get('route')}, call -> due {f.get('call_to_due')}",
+          f.get("kind") == "drop" and f.get("route") == 4 and abs(f["call_to_due"] - 1454.7) < 1e-3
+          and by["floor: emergency call -> route 4 due"]["ok"] is True
+          and by["floor: first verdict by the response check (route 4)"]["ok"] is True)
+    check("floor drop: due -> verdict / safe / direct within tick + switch, latched by route 4",
+          all(by[t]["ok"] is True for t in ("floor: due -> route 4 verdict", "floor: due -> safe-state output",
                                             "floor: due -> braking command (direct path)",
-                                            "floor: latched by route 3")))
+                                            "floor: latched by route 4")))
     st = by.get("floor: direct command -> standstill")
     tot = by.get("floor: total (last sample -> standstill)")
     check(f"floor drop: direct -> standstill {st and st['observed']}, total {tot and tot['observed']} "
-          f"against the overrun row 9890.33",
+          f"against the response check's overrun row 6725.00",
           st is not None and abs(st["observed"] - 2778.4) < 1e-6 and st["ok"] is True
-          and tot is not None and tot["declared"] == 9890.33 and tot["ok"] is True)
-    check("floor drop: one verdict, no vehicle-side fault; the route/settle rows judged by the floor rows",
+          and tot is not None and tot["declared"] == 6725.0 and tot["ok"] is True)
+    check("floor drop: one verdict, no vehicle-side fault, the direct path's response check met",
           by["floor: no vehicle-side fault"]["ok"] is True
+          and by["floor: the direct path's response check met (no false early verdict)"]["ok"] is True
           and "floor rows" in by["route (reaction tick -> braking command)"]["note"]
           and "total (last sample -> standstill)" not in by)
-    # a plain encore is not a floor run
+    # a false early verdict on the direct path fails that row
+    bad = [e for e in base if not (e.get("marker") == "SUPERVISOR_RESPONSE" and e["t_mono_ns"] > (4000 + off) * M)]
+    bad.append(isl_ev(4510.3, "SUPERVISOR_RESPONSE", (2 << 28) | 0))
+    bb = {v["term"]: v for v in analyze(sorted(bad, key=lambda e: e["t_mono_ns"]), rows)["verdicts"]}
+    check("floor drop: a route-4 miss on the direct path's braking fails the no-false-verdict row",
+          bb["floor: the direct path's response check met (no false early verdict)"]["ok"] is False)
+    # a plain encore is not a floor run, its met response check included
     plain = [e for e in base if e.get("marker") != "SUPERVISOR_INJECT" and
              not (e.get("marker") or "").startswith("SUPERVISOR")]
-    check("floor: a plain encore has no floor rows",
-          not any(v["term"].startswith("floor:") for v in analyze(sorted(plain, key=lambda e: e["t_mono_ns"]),
-                                                                  rows)["verdicts"]))
+    plain.append(isl_ev(3055.3, "SUPERVISOR_RESPONSE", (0 << 28) | 900))
+    pv = analyze(sorted(plain, key=lambda e: e["t_mono_ns"]), rows)["verdicts"]
+    check("floor: a plain encore (route 4 met) has no floor rows",
+          not any(v["term"].startswith("floor:") for v in pv))
     # hold: the operator braked (stopped at 5000), the island saw 1000 mm/s:
-    # a miss, the direct path's due 4621 later, its verdict and the fault
-    hold = [e for e in base if e.get("marker") != "SUPERVISOR_INJECT" and e.get("kind") != "velocity"]
+    # route 4 misses at 3055, the direct path's response check 1455 later
+    # finds no slowing either: the vehicle-side fault
+    hold = [e for e in base if e.get("marker") not in ("SUPERVISOR_INJECT", "SUPERVISOR_RESPONSE")
+            and e.get("kind") != "velocity"]
     hold += [isl_ev(500, "SUPERVISOR_INJECT", 0xFFFFFFFA), vel(950, 4.2), vel(5000, 0.0),
-             isl_ev(10842.3, "SUPERVISOR_DEADLINE", (3 << 28) | 10842),
-             isl_ev(10842.4, "SUPERVISOR_VEHICLE_FAULT", 1000), smp(1700, "island_hazard_lights_cmd", "ENABLE"),
+             isl_ev(3055.3, "SUPERVISOR_RESPONSE", (1 << 28) | 0),
+             isl_ev(4510.3, "SUPERVISOR_RESPONSE", (2 << 28) | 0),
+             isl_ev(4510.31, "SUPERVISOR_DEADLINE", (4 << 28) | 4510),
+             isl_ev(4510.4, "SUPERVISOR_VEHICLE_FAULT", 1000), smp(1700, "island_hazard_lights_cmd", "ENABLE"),
              smp(20000, "island_hazard_lights_cmd", "NO_COMMAND"), smp(-100, "vehicle_hazard_lights", "DISABLE")]
-    hold += [smp(10842.4 + 33 * i, "island_emergency_control_cmd", dict(acc=-2.5, vel=0.0)) for i in range(1, 31)]
+    hold += [smp(4510.4 + 33 * i, "island_emergency_control_cmd", dict(acc=-2.5, vel=0.0)) for i in range(1, 31)]
     rh = analyze(sorted(hold, key=lambda e: e["t_mono_ns"]), rows)
     bh = {v["term"]: v for v in rh["verdicts"]}
     fh = rh["observed"].get("floor") or {}
     check(f"floor hold: kind {fh.get('kind')}, verdict -> due2 {fh.get('verdict_to_due2')}, due2 -> fault "
           f"{fh.get('due2_to_vehicle_fault')}",
-          fh.get("kind") == "hold" and bh["floor: verdict -> the direct path's due"]["ok"] is True
+          fh.get("kind") == "hold" and bh["floor: verdict -> the direct path's due (route 4)"]["ok"] is True
           and bh["floor: due -> SUPERVISOR_VEHICLE_FAULT"]["ok"] is True
           and bh["floor: braking command after the fault (samples in 1 s)"]["ok"] is True
           and bh["floor: hazard lights command 1 s after the fault"]["ok"] is True
