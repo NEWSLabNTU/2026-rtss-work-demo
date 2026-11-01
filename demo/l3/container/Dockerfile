@@ -10,7 +10,8 @@
 # Dockerfile.dockerignore next to this file):
 #
 #   just l3-container
-#   # = docker build -f demo/l3/container/Dockerfile -t sai-l3-autoware:1.5.0 .
+#   # = docker build -f demo/l3/container/Dockerfile -t $L3_IMAGE .
+#   #   (L3_IMAGE defaults to sai-l3-autoware:1.5.0-c9-pl021, just/l3-demo.just)
 #
 # Three stages, split where a source edit stops invalidating the install:
 #
