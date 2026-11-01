@@ -136,9 +136,9 @@
 # play_launch 0.12.0, until 2026-10-31), built by `L3_IMAGE=... just
 # l3-container`, also the justfile's default since phase9-W21; before it
 # 1.5.0-w24, W24's C++ gate image, which lacks both
-# C8's graph and W18's hazard relay. On this host the bare tag
-# sai-l3-autoware:1.5.0 is still W3's build without W11's rmw_zenoh 0.1.10
-# and rclcpp patch, and sat at 63-64/68 composables in 3 of 5 starts),
+# C8's graph and W18's hazard relay. The older tags (c8, c8-p14, w9, w24,
+# w11d and the bare 1.5.0) were deleted from the demo host on 2026-11-01;
+# c9-pl021 is the only L3 image there),
 # DRIVE_SECS / OBSERVE_SECS / RESPOND_AFTER / MIN_SPEED and the planning
 # simulator's pose and goal INIT_X/Y/QZ/QW, GOAL_X/Y/QZ/QW (scenario.py's;
 # default tools/eval/scenario_driver.py's), L3_PLANNING_COMMON (a planning common
