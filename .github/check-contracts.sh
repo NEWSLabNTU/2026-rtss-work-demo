@@ -77,7 +77,11 @@ while read -r c; do
     if [ ! -f "$launch" ]; then
         echo "FAIL $stem: no $launch beside the contract"; fail=1; continue
     fi
-    out="$(timeout 120 "$PL" check "$launch" 2>&1)"; got=$?
+    # --locked (phase10-A3): an extension other than the one the rlm.lock
+    # beside the contract pins is `error[lock-mismatch]` (demo/l3/contracts
+    # and docs/island-variants carry one; a contract with no `use:` needs
+    # none); --strict (phase10-A2): an undecided worst-case claim is an error.
+    out="$(timeout 120 "$PL" check --locked --strict "$launch" 2>&1)"; got=$?
     out="$(printf '%s\n' "$out" | sed 's/\x1b\[[0-9;]*m//g')"
     summary="$(printf '%s\n' "$out" | grep -E 'manifest\(s\) checked' | tail -1)"
     why=""
