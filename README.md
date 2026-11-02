@@ -15,7 +15,7 @@ commit; this repo holds what runs around it:
 | `tools/eval/` | the acts and the timeline: `run-board.sh` (one traced act on the board or QEMU), merge, analysis, render, the live view (`tools/eval/README.md`) |
 | `just/` | the recipes of the above (imported by `justfile`) |
 | `docs/demo-l4/`, `docs/island-variants/` | contract variants the checker must accept or reject (`.github/check-contracts.sh`) |
-| `docs/takeover-trace*`, `docs/roadmap/phase-6..9` | results and the plan of the demo phases |
+| `docs/takeover-trace*`, `docs/roadmap/phase-6..10` | results and the plan of the demo phases |
 | `experiments/` | recorded experiment runs (serial link, reaction trace) |
 | `slides/`, `docs/writeup/`, `docs/design/rtss-work-2026/`, `docs/dx-ux-gaps-2026-10.md` | write-ups |
 
