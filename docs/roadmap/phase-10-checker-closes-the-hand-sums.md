@@ -5,7 +5,7 @@ is one `play_launch check` computes or the board checks at run time. No
 term is added by hand in a contract comment, and no verdict can change
 because a tool version drifted.
 
-**Status (2026-11-02): planned; tier 1 started.**
+**Status (2026-11-02): tier 1 in progress (A2-A4 done; A1 open).**
 
 ## Why
 
@@ -45,6 +45,36 @@ island and the demo found two kinds of gaps:
 - **A4 severity profile.** `use: { iso26262: "^1" }` in the island
   contract. Acceptance: derived criticalities unchanged (iso26262 is the
   default scale), and the profile is named in `--explain`.
+
+### Tier 1 results
+
+- **A2 done (island c061dbe).** Nothing to add to the contract:
+  vehicle.braking 1.1.0 (bundled with play_launch 0.22.1) already states
+  its monotonicity, and `--explain` prints `worst case: proved increasing
+  in entry_speed, response; decreasing in decel, jerk` for all three
+  derived settles (comfortable on odd_exit; emergency on hpc_loss and
+  odd_exit). `check --strict` passes with 0 errors. Both CI scripts (the
+  island's and this repo's `.github/check-contracts.sh`) now run
+  `check --locked --strict`, so a settle whose claim the checker cannot
+  decide fails CI instead of warning.
+- **A3 done (island c061dbe; this repo, the commit that pins it).**
+  `rlm.lock` beside the island contract (vehicle.braking 1.1.0, iso26262
+  1.0.0, each with its sha256), and beside `demo/l3/contracts` and
+  `docs/island-variants` (vehicle.braking 1.1.0). The docs/demo-l4
+  contracts state no `use:` and need none (`--locked` passes them).
+  Acceptance shown on the island contract: a lock naming vehicle.braking
+  1.0.9 gives `error[lock-mismatch] ... vehicle.braking 1.0.9 is locked
+  but not installed; resolved 1.1.0`, a lock with another sha256 gives
+  `error[lock-mismatch] ... changed since it was locked`. 15/15 demo
+  verdicts unchanged under the pinned wheel.
+- **A4 done (island c061dbe).** `use: { iso26262: "^1" }`; the checker
+  refuses `severity_levels:` beside a profile (`severity-scale-conflict`),
+  so the list went. The resolved SystemModel is identical apart from line
+  numbers and the source hash: same `severity_levels`, same
+  `node_criticality` (/mrm_handler, /availability_gate high). `--explain`
+  names `iso26262 1.0.0 profile sha256 9d0c941e... bundled with the
+  checker`. The demo's own contracts keep their `severity_levels:` (the
+  unit names the island contract only).
 
 ## Tier 2 - the resume gap charged (rlm, play_launch, island)
 
