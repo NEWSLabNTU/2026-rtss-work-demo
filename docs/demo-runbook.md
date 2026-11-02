@@ -96,7 +96,7 @@ just contract-check    # the evaluation contracts, its CI job, under env -i
   few seconds. The bare `sai-l3-autoware:1.5.0` tag on the demo host is W3's
   old image (no rmw_zenoh 0.1.10, no rclcpp patch): do not run it.
 - `contract-check` ends `<n> contract(s) checked; every verdict as expected`,
-  with the CI's pinned play_launch (0.22.0, rlm v0.3.1, since 2026-11-02;
+  with the CI's pinned play_launch (0.22.1, rlm v0.3.1, since 2026-11-02;
   0.21.0 since 2026-10-31: the takeover contracts state the island's
   supervised comfortable stop and floor, demo/l3/contracts/README.md). The
   15 verdicts are the same under both.
@@ -105,7 +105,7 @@ just contract-check    # the evaluation contracts, its CI job, under env -i
   island contract. The checker of record is `contract-check`'s pinned wheel
   in `build/l3-ci`. run-board.sh's budget table reads `play_launch check
   --explain` from the HOST's PATH (`PLAY_LAUNCH_CHECK` overrides), which
-  must be >= 0.22.0 since island phase 16: the island contract's floor
+  must be >= 0.22.1 since island phase 16: the island contract's floor
   states a response check (`supervise: { early: ... }`) that 0.21.0 does
   not parse.
 
