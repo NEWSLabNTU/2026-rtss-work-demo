@@ -255,6 +255,54 @@ def verdict_due(dle):
     return dle["t_mono_ns"] - dle["island_ns"] + due_low + k * span
 
 
+# phase10-A1: the image's own judgement of a hazard's rung route
+# (nano-ros `hazard-route-runtime`, play_launch phase 96 W4.2). The trace
+# names a hazard by the FNV-1a 32 of its key (the record by the key itself).
+HAZARD_KEYS = {"hpc_loss": "safety_island.launch.xml/hpc_loss",
+               "odd_exit": "safety_island.launch.xml/odd_exit"}
+# The rung the image judges when the hazard is detected: the top rung of the
+# ladder the fault leaves (nothing requests a mode, so it never follows a
+# fall): hpc_loss removes the two rungs above the floor; odd_exit starts at
+# the takeover request.
+IMAGE_RUNG = {"hpc_loss": "emergency_stop", "odd_exit": "takeover_request"}
+
+
+def fnv1a32(s):
+    h = 0x811C9DC5
+    for b in s.encode():
+        h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
+    return f"{h:08x}"
+
+
+def image_route(ev, t0, hazard, t_end=None):
+    """What the image's hazard observer judged for `hazard` in the act:
+    `miss` (a hazard-route-runtime verdict: measured/declared ms), `met`
+    (detected in the act, the rung judged, no verdict: the image reports only
+    a miss), `latched` (detected before the act and never recovered, so the
+    act's fault is not a new detection and no rung is judged in it), or
+    `unobserved` (no detection at all: the image does not observe this
+    hazard's fault, or the trace window missed it)."""
+    key = HAZARD_KEYS[hazard]
+    names = {key, f"fqn#{fnv1a32(key)}"}
+    vs = [e for e in ev if e["source"] == "island" and e["kind"] == "violation"
+          and (e.get("value") or {}).get("endpoint") in names]
+    rule = lambda e: (e.get("value") or {}).get("rule") or e.get("marker")  # noqa: E731
+    before = [e for e in vs if e["t_mono_ns"] < t0 and rule(e) in ("hazard-detected", "hazard-recovered")]
+    inact = [e for e in vs if e["t_mono_ns"] >= t0 and (t_end is None or e["t_mono_ns"] <= t_end)]
+    misses = [e for e in inact if rule(e) == "hazard-route-runtime"]
+    det = next((e for e in inact if rule(e) == "hazard-detected"), None)
+    out = dict(hazard=hazard, rung=IMAGE_RUNG[hazard],
+               detected_ms=None if det is None else (det["t_mono_ns"] - t0) / 1e6)
+    if misses:
+        v = misses[0]["value"]
+        return dict(out, status="miss", measured=v.get("measured"), declared=v.get("declared"))
+    if det is not None:
+        return dict(out, status="met")
+    if before and rule(before[-1]) == "hazard-detected":
+        return dict(out, status="latched", since_ms=(before[-1]["t_mono_ns"] - t0) / 1e6)
+    return dict(out, status="unobserved")
+
+
 def direct_edges(ev, after):
     """phase11-S6: the supervisor's direct emergency path after `after`: the
     first SUPERVISOR_DIRECT of each slot (0 the handler's mrm_state, 1 the
@@ -647,6 +695,7 @@ def analyze(ev, rows, explain="", windows=None, entry_speed=None):
                                  and e["kind"] == "sample")
             res["avail_gap_src"] = "host" if gaps else None
     res["avail_gap_max"] = max(gaps) if gaps else None
+    res["image_route"] = image_route(ev, t0, hazard, t_end) if have_island else None
     res["verdicts"] = verdicts(res)
     return res
 
@@ -789,6 +838,7 @@ def verdicts(r):
         out.append(dict(term="entry speed (m/s)", observed=r["entry_speed_observed"],
                         declared=r["entry_speed_declared"], ok=not r["entry_speed_exceeded"], note="",
                         by="checker (settle v0), trace"))
+    image_route_row(out, r)
     # phase10-B8: each declared max_transport edge the trace observes, so a
     # stated hop is compared with its observations, not only inside a route
     for lk in r.get("links") or []:
@@ -802,6 +852,41 @@ def verdicts(r):
         add(f"link into {lk['topic']} ({lk['host']} -> island take)", max(h), lk["declared"], note,
             by=SUM if lk["charged"] else TRACE)
     return out
+
+
+def image_route_row(out, r):
+    """phase10-A1: the image's judgement of the act's rung route beside the
+    checker's route for that rung (the route rows above are the trace's)."""
+    ir = r.get("image_route")
+    if ir is None:
+        return
+    rung = ir["rung"]
+    decl = (r["declared"].get(rung) or {}).get("route")
+    decl_ms = None if decl is None else math.ceil(decl - 1e-9)
+    term = f"image: {ir['hazard']}/{rung} route (hazard-route-runtime)"
+    by = "runtime monitor (image)"
+    st = ir["status"]
+    if st == "miss":
+        out.append(dict(term=term, observed=ir["measured"], declared=ir["declared"], ok=False,
+                        note=f"the image's verdict; the checker's route {fmt(decl)} ms, rounded up", by=by))
+    elif st == "met":
+        out.append(dict(term=term, observed="met", declared=decl_ms, ok=True,
+                        note=f"detected {ir['detected_ms']:.0f} ms after the fault; the rung's first output "
+                             f"within its route (the image reports a miss only)", by=by))
+    elif st == "latched":
+        out.append(dict(term=term, observed="not judged", declared=decl_ms, ok=None,
+                        note=f"n/a: the observer detected the hazard {-ir['since_ms'] / 1000:.1f} s before the "
+                             f"fault (at arming) and never recovered, so no rung is judged in the act "
+                             f"(nano-ros issue 2215: the C++ subscription feeds no age row"
+                             + ("; odd_exit, a value fault, was lowered onto the silence row: nano-ros #2214"
+                                if ir["hazard"] == "odd_exit" else "") + ")", by=by))
+    else:
+        why = ("odd_exit is a reported (value) fault, which no row the image bakes can see (nano-ros #2214)"
+               if ir["hazard"] == "odd_exit" else
+               "no hazard-detected in this trace window (an observer latched at arming, nano-ros issue 2215, "
+               "detects nothing new; a re-armed window starts after arming)")
+        out.append(dict(term=term, observed="not judged", declared=decl_ms, ok=None,
+                        note=f"n/a: {why}", by=by))
 
 
 def supervised_rows(add, out, r, fl):
@@ -1011,6 +1096,34 @@ def settle_at_speed(add, r, start, extra=""):
             + ("" if resp is None else f"; the response declared at the bound {resp:.2f} ms"))
     r["observed"]["settle_lag"] = diff
     add(f"settle at the observed entry speed ({start} -> standstill)", obs, None, note, by=TRACE)
+
+
+def selftest_image_route(check):
+    """phase10-A1: the image's rung-route row from synthetic violation events."""
+    M = 1_000_000
+    key = HAZARD_KEYS["hpc_loss"]
+    v = lambda t, rule, **kw: dict(t_mono_ns=t * M, source="island", kind="violation",  # noqa: E731
+                                   marker=rule, value=dict(rule=rule, endpoint=f"fqn#{fnv1a32(key)}", **kw))
+    check(f"fnv1a32 of the hpc_loss key {fnv1a32(key)}", fnv1a32(key) == "0896e627")
+    r = image_route([v(100, "hazard-detected")], 1000 * M, "hpc_loss")
+    check(f"image_route: detected before the fault, never recovered -> latched {r}", r["status"] == "latched")
+    r = image_route([v(100, "hazard-detected"), v(500, "hazard-recovered"), v(1600, "hazard-detected")],
+                    1000 * M, "hpc_loss")
+    check(f"image_route: detected in the act, no verdict -> met {r}", r["status"] == "met"
+          and r["detected_ms"] == 600.0)
+    r = image_route([v(1600, "hazard-detected"), v(1900, "hazard-route-runtime", measured=301, declared=245)],
+                    1000 * M, "hpc_loss")
+    check(f"image_route: a verdict -> miss {r}", r["status"] == "miss" and r["measured"] == 301)
+    base = dict(declared={"emergency_stop": {"route": 244.33}}, image_route=r)
+    out = []
+    image_route_row(out, base)
+    check(f"image_route_row: a miss FAILs against the image's declared route {out}",
+          out[0]["ok"] is False and out[0]["declared"] == 245)
+    out = []
+    image_route_row(out, dict(declared={"takeover_request": {"route": 205.0}},
+                              image_route=image_route([], 1000 * M, "odd_exit")))
+    check(f"image_route_row: odd_exit unobserved is n/a with the checker's 205 {out}",
+          out[0]["ok"] is None and out[0]["declared"] == 205 and "2214" in out[0]["note"])
 
 
 def selftest_rows(check):
