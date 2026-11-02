@@ -109,8 +109,19 @@
 # array parameter would be a board fact, never stated here.
 
 version: 1
+# Both entries are pinned by rlm.lock beside this file (phase10-A3,
+# `play_launch check --update-lock` writes it): version and sha256 of what
+# each resolved to. CI checks with `--locked`, so a checker that bundles
+# another vehicle.braking (or a changed one under the same version) fails
+# with `lock-mismatch` until the lock is reviewed and rewritten, and with
+# `--strict`, so every derived settle must keep its `worst case: proved`
+# (vehicle.braking states its monotonicity in entry speed, response, decel
+# and jerk; phase10-A2).
 use:
   vehicle.braking: "^1"
+  # The severity profile (phase10-A4): ISO 26262's scale, by name and
+  # version; see the note above `acknowledged:`.
+  iso26262: "^1"
 
 # The ODD speed bound (30 km/h, decision 2), read by both hazards'
 # `entry_speed`: whichever fault occurs, the vehicle is at most here.
@@ -287,7 +298,7 @@ let:
 #
 #     This replaces the literal 2034 ms this file carried until phase8-W7,
 #     derived by hand from an ASSUMED 3.0 m/s. MEASURED, phase7-W3
-#     (third-party/safety-island/docs/reaction-trace.md, native_sim, 4 runs with a velocity log): the
+#     (docs/reaction-trace.md, native_sim, 4 runs with a velocity log): the
 #     island met its own terms (last sample to first braking command at most
 #     608 ms against 643.33), but the demo braked from 4.21-4.23 m/s, the same
 #     formula at that speed gives 2517-2527 ms, and the vehicle missed the old
@@ -436,10 +447,14 @@ let:
 # odd_exit's reaction walk, derives ASIL_B, the first time it derives
 # anything.
 
-# ISO 26262's scale, stated rather than assumed. It happens to be the
-# checker's default; writing it out is what makes `severity: ASIL_D` below a
-# reference to a named scale rather than a string nobody validates.
-severity_levels: [QM, ASIL_A, ASIL_B, ASIL_C, ASIL_D]
+# ISO 26262's scale is named by the severity profile `iso26262` in `use:`
+# above (phase10-A4, play_launch phase 91 E6), not restated here: the profile
+# states the scale (QM, ASIL_A..ASIL_D) and its criticality map, so
+# `severity: ASIL_D` below is a reference to a named, versioned scale. It is
+# also the checker's default scale, so no derived criticality moves; the
+# checker refuses a `severity_levels:` list beside a profile
+# (`severity-scale-conflict`), which is why the list this file carried until
+# phase10 is gone.
 
 # The two reaction-unguarded warnings, kept on purpose (see "WHAT THE
 # CHECKER STILL COMPLAINS ABOUT" above): each reaction ends at an
@@ -605,14 +620,15 @@ nodes:
             # kinematic_state escalates to the emergency stop: a k_timer and
             # a thread above the executor, which command it directly (the
             # direct path, as call_mrm's supervision). The overrun case
-            # (`supervised-fit`, play_launch 0.18.1) is the comfortable
-            # rung's total 21393.67 + observation 136 + detection 2 + the
-            # emergency route 188.33 + its settle 4484.33 = 26204.33 ms of
-            # the 30 s FTTI.
+            # (`supervised-fit`) is the comfortable rung's total 21393.67 +
+            # observation 136 + detection 2 + the emergency route 188.33 +
+            # the resume gap 102 (`resume:`, see the floor's supervise
+            # below) + its settle 4484.33 = 26306.33 ms of the 30 s FTTI.
             supervise:
               enters: emergency_stop
               mechanism: timer
               observes: mrm_handler/kinematic_state
+              resume: { after: 3 periods }
     pub:
       # Both are TRANSIENT_LOCAL in the source (QoS(1).transient_local()): a
       # velocity limit is latched so a late planner still sees it. Stated
@@ -667,6 +683,73 @@ nodes:
             response:
               duration: 319ms
               source: { measured: { max: 265.34ms, n: 16, margin: 0.2 } }
+            # phase15-S1: the floor is supervised to standstill, the whole
+            # settle (profile 4165.33 + response 319 = 4484.33 at the entry
+            # speed, CONFIG_ISLAND_SUPERVISOR_EMERGENCY_MS 4485), by the
+            # island's route 3 (island_supervisor.c): armed at the handler's
+            # emergency_stop call, due = that settle + the standstill
+            # observation (136, as route 2's). At the due a vehicle not at
+            # standstill by the latest kinematic_state latches the
+            # safe-state output, and the direct path publishes the braking
+            # command itself (island.floor_override below): it covers a
+            # lost operate request and an operator whose tick does not run.
+            # A vehicle that still does not stop by a second due is a
+            # vehicle-side fault the island cannot brake past: latched in
+            # the record and the trace, the command kept. The
+            # overrun cases (`supervised-fit`): hpc_loss 744.33 before +
+            # 4484.33 + 136 + 2 + 39.33 + the resume gap 102 + 4484.33 =
+            # 9992.33 of 10 s; odd_exit 10493.33 before + the same =
+            # 19741.33 of 30 s. One `supervise:` clears both hazards'
+            # `call-unbounded-floor`: the emergency_stop/operate call has no
+            # timeout, and needs none, since its effect is checked.
+            # Two faults on odd_exit (phase15-S4) do not add a second settle:
+            # once route 2 has latched, the direct path is already braking
+            # (inside the comfortable overrun row, 26306.33 of 30 s), and the
+            # emergency call that arms route 3 comes after that latch, so a
+            # route-3 miss then is the vehicle-side fault, never a second
+            # direct-path settle. The board's floor acts (drop, stall, hold)
+            # are in docs/roadmap/phase-15-supervised-floor.md.
+            # phase15-S6: an operator that takes the command over from the
+            # direct path and then stalls loses it back after 3 of its
+            # periods (CONFIG_ISLAND_SUPERVISOR_RESUME_PERIODS). Stated as
+            # `resume: { after: 3 periods }` on every `supervise:` here
+            # (phase10-G4, rlm v0.3.2): the checker charges the gap once on
+            # each overrun row, 3 periods of the operator's on_timer (33.33
+            # ms at `update_rate: 30`) + the supervision's detection (tick 1
+            # + switch 1) = 102 ms. Until phase10 it was added by hand
+            # beside the checker's sum, as 100 (99 + the 1 ms tick: the
+            # island's period is 1000/30 truncated to 33 ms, and the switch
+            # was left out), so each row reads 2 ms above the hand sums
+            # (9990.33, 19739.33, 26304.33). A vehicle-side fault needs the
+            # island's braking command (from the latch or that resume) to
+            # have run the whole span; an earlier route-3 due re-arms, no
+            # new latch.
+            # phase16: the response check (`early:`, rlm v0.3.1, play_launch
+            # 0.22.0), the island's route 4. Route 3 cannot tell a command
+            # that never took effect before the whole settle has passed;
+            # route 4, armed at each of route 3's starts, asks at start +
+            # 1319 (the response 319 + 1 s of the jerk ramp) + the
+            # observation 136 whether the vehicle has shed 0.25 m/s since
+            # (or stopped), against the |v| seen at the start. The nominal
+            # profile sheds 0.75 m/s by then (`supervised-early`, from
+            # vehicle.braking 1.1.0's settle.speed_lost); the other 0.5 m/s
+            # cover a vehicle still accelerating at 1 m/s^2 through the
+            # response and a reference sample 136 ms old. A miss is route
+            # 3's, early: the direct path if nothing is latched, else, once
+            # the island's own braking command has run the response span,
+            # the vehicle-side fault (MRM_FAILED, phase15-S7). Its overrun
+            # rows: hpc_loss 744.33 + 1319 + 136 + 2 + 39.33 + the resume
+            # gap 102 + 4484.33 = 6827.00 of 10 s, odd_exit 16576.00 of
+            # 30 s; the settle's rows above stay the worst case
+            # (a vehicle that slows, then fails to stop). Kconfig
+            # ISLAND_SUPERVISOR_EMERGENCY_RESPONSE_MS 1319,
+            # ISLAND_SUPERVISOR_EMERGENCY_DROP_MM_S 250.
+            supervise:
+              reaction: island.floor_override
+              mechanism: timer
+              observes: mrm_handler/kinematic_state
+              early: { within: 1319ms, drop: 0.25 m/s }
+              resume: { after: 3 periods }
     sub:
       # Cached in onControlCommand and read on the timer as the ramp seed: a
       # read-latest input, not a trigger. `state: true` says so; without it
@@ -815,8 +898,12 @@ nodes:
           # the reaction runs even while the executor is stuck in this very
           # callback. A miss in odd_exit enters the emergency stop as well
           # (one `supervise:` per budget): a handler that overran once is
-          # not trusted with the takeover request.
-          supervise: { enters: emergency_stop, mechanism: timer }
+          # not trusted with the takeover request. Once the operator's tick
+          # publishes the braking command again it takes it over, and it
+          # loses it back after 3 silent periods (`resume:`, see the
+          # floor's supervise): its overrun rows carry the 102 ms gap,
+          # hpc_loss 5481.67 of 10 s, odd_exit 15230.67 of 30 s.
+          supervise: { enters: emergency_stop, mechanism: timer, resume: { after: 3 periods } }
         # The client calls to the operators are named in `output` so the
         # reaction walk can follow the service edges (phase 82). The safe
         # states are declared on the operators, whose outputs command the
@@ -964,7 +1051,7 @@ nodes:
       # nros-sizing-descriptor `transient_local_publishers_over`: "a count over
       # the rows that answered is not a bound on the row that did not" -- and
       # otherwise contributes zero. With 5 of 14 stated the queryable table
-      # stayed at 26 and the pool at 2 (third-party/safety-island/docs/boot-through.md, iteration 1).
+      # stayed at 26 and the pool at 2 (docs/boot-through.md, iteration 1).
       # Rate floors with margin (phase9, 2026-10-10): a `min_rate_hz` equal
       # to the producer's own timer rate (10 on a 10 Hz tick, 30 on 30) is a
       # promise no stream keeps under any stall: the runtime rule counts
@@ -1019,6 +1106,19 @@ paths:
     trigger: { input: [/system/operation_mode/availability] }
     output: [/system/emergency/control_cmd]
     max_latency: { duration: 210ms, source: requirement }
+  # phase15-S1: the supervisor's direct path, the floor's own fallback
+  # (route 3's reaction). The reaction thread publishes the emergency
+  # operator's braking command on that node's publisher, ramped from the
+  # last /control/command/control_cmd the operator saw (direct_brake,
+  # mrm_emergency_stop_operator_core.cpp), at the latch and every 33 ms. In
+  # the graph that is the operator's `on_timer` reading its state input, so
+  # the walk charges a tick (33.33 + 6 jitter) the direct path does not
+  # wait for, and the settle is the operator's own (the same command, the
+  # same profile; 7 of the 16 stops that size its response were direct-path
+  # escalations).
+  island.floor_override:
+    trigger: { input: [/control/command/control_cmd] }
+    output: [/system/emergency/control_cmd]
 
 topics:
   # --- internal to the island: both sides are components in this image -------
