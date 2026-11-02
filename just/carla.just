@@ -33,8 +33,8 @@
 # one per composable (~200); in isolated mode 2 of 5 starts failed (a
 # subscription that never received; a drive that did not arrive).
 
-# carla-scenario-bridge checkout; default: a sibling of this repo.
-CSB_DIR := env("CSB_DIR", parent_directory(justfile_directory()) / "carla-scenario-bridge")
+# scenario-world-bridge checkout (formerly carla-scenario-bridge); default: a sibling of this repo.
+CSB_DIR := env("CSB_DIR", parent_directory(justfile_directory()) / "scenario-world-bridge")
 CARLA_DIR := env("CARLA_DIR", home_directory() + "/carla-0.9.16")
 CARLA_GRAPH := "share/tier4_system_launch/config/diagnostics/autoware-carla-l3.yaml"
 
@@ -42,7 +42,7 @@ CARLA_GRAPH := "share/tier4_system_launch/config/diagnostics/autoware-carla-l3.y
 _carla-env cmd:
     #!/usr/bin/env bash
     [ -f {{L3_HOST_WS}}/install/setup.bash ] || { echo "no host overlay -- run: just l3-host-ws"; exit 1; }
-    [ -f "{{CSB_DIR}}/justfile" ] || { echo "no carla-scenario-bridge at {{CSB_DIR}} (set CSB_DIR)"; exit 1; }
+    [ -f "{{CSB_DIR}}/justfile" ] || { echo "no scenario-world-bridge at {{CSB_DIR}} (set CSB_DIR)"; exit 1; }
     ws="$PWD/{{L3_HOST_WS}}/install"
     exec env -i HOME="$HOME" USER="$USER" TERM=dumb \
         PATH=/usr/local/bin:/usr/bin:/bin:$HOME/.cargo/bin:$HOME/.local/bin \
