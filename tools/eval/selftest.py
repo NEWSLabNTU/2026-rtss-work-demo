@@ -58,6 +58,7 @@ def selftest(path=os.path.join(HERE, "..", "..", "third-party", "safety-island",
     analysis.selftest_rows(check)  # phase10-B8 link rows, phase10-B2 settle row
     analysis.selftest_supervised(check)  # phase11-S7 supervised rows, HPC alive from the island
     analysis.selftest_floor(check)  # island phase15-S4 the floor's injected failures (route 3)
+    analysis.selftest_image_route(check)  # phase10-A1 the image's rung-route verdict
     merge.selftest(check)  # phase11-S6 the direct path's mrm_state aligns the clocks
     run_summary.selftest(check)  # phase10-B9 the verdict with the table
     print("eval selftest: " + ("OK" if not fails else f"{len(fails)} FAILED"))
