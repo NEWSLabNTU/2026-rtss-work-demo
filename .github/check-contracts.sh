@@ -51,7 +51,13 @@ declare -A EXPECT_EVAL=(
     # demo's; the 20 s one raises takeover_request_timeout with it, so the
     # comfortable-stop rung is the only error.
     [docs/island-variants/safety_island_window20]=1:ladder-rung-budget!  # 31393.67 ms
-    [docs/island-variants/safety_island_65kmh]=1:ladder-rung-budget!     # 31123.67 ms
+    # phase10-G4: regenerated from the island contract as it is now (the
+    # supervised floor and its response check, phase 15/16, and `resume:`),
+    # the 65 km/h one also fails supervised-fit on hpc_loss, as the L3
+    # variant does since play_launch 0.21.0: at 18.06 m/s the floor's
+    # overrun rows (its own settle twice) do not fit 10 s. The speed bound
+    # speaking; its comfortable-stop rung still fails as before.
+    [docs/island-variants/safety_island_65kmh]=1:ladder-rung-budget      # 31123.67 ms
 )
 
 [ -f third-party/safety-island/src/safety_island_bringup/package.xml ] || {

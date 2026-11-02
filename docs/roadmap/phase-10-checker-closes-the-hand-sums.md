@@ -5,7 +5,7 @@ is one `play_launch check` computes or the board checks at run time. No
 term is added by hand in a contract comment, and no verdict can change
 because a tool version drifted.
 
-**Status (2026-11-02): tier 1 in progress (A2-A4 done; A1 open).**
+**Status (2026-11-02): tier 1 A2-A4 done, A1 blocked on nano-ros issue 2215; tier 2 done (G1, G2, G4; G3 not needed); tier 3 not started.**
 
 ## Why
 
@@ -131,7 +131,7 @@ island and the demo found two kinds of gaps:
 
 ### Tier 2 results
 
-- **G1 done: a core key (rlm v0.3.2, play_launch ...).**
+- **G1 done: a core key (rlm v0.3.2 1a9001d; play_launch 0.23.0, ebe1c4c2 + release ea18e049).**
   `supervise: { ..., resume: { after: <n> periods | <duration> } }`. Once
   the reaction has run, the path that normally publishes its output takes
   it over again; silent for `after`, the reaction resumes it, once. The
@@ -157,6 +157,56 @@ island and the demo found two kinds of gaps:
   (`extension-key-ambiguous`). extension-system.md section 12's open item
   is closed; extension-guide.md says it.
 - **G3 not needed** (G1 chose the core key).
+- **G4 done (island main d1bc57a; this repo pins it, play_launch 0.23.0 in CI).** Every
+  `supervise:` states `resume: { after: 3 periods }`; the comment sums
+  went. The FTTI rows, play_launch 0.23.0 `--explain`, before -> after
+  (before: the checker's row, with the hand-added 100 ms beside it):
+
+  | row | before (checker) | hand sum | after (checker) | FTTI |
+  |---|---|---|---|---|
+  | hpc_loss floor overrun (route 3) | 9890.33 | 9990.33 | 9992.33 | 10000 |
+  | hpc_loss response-check overrun (route 4) | 6725.00 | 6825.00 | 6827.00 | 10000 |
+  | hpc_loss call_mrm overrun (route 0) | 5379.67 | - | 5481.67 | 10000 |
+  | odd_exit floor overrun | 19639.33 | 19739.33 | 19741.33 | 30000 |
+  | odd_exit response-check overrun | 16474.00 | - | 16576.00 | 30000 |
+  | odd_exit two-fault chain (comfortable overrun) | 26204.33 | 26304.33 | 26306.33 | 30000 |
+  | odd_exit call_mrm overrun (route 1) | 15128.67 | - | 15230.67 | 30000 |
+  | nominal rows (hpc_loss 5228.67, odd_exit 21393.67 / 14977.67) | unchanged | | unchanged | |
+
+  Why +2 ms against the expected 9990.33 / 19739.33 / 26304.33: the hand
+  sum took 99 + 1 (the island truncates 1000/30 to a 33 ms period, 3 x 33
+  = 99, plus the 1 ms tick). The checker reads the operator's timer
+  (`update_rate: 30`, 33.33 ms, 3 periods = 100.00) and charges the
+  supervision's whole detection, tick 1 + switch 1 = 2. Both differences
+  are in the safe direction; the numbers were not forced. Tightest slack:
+  hpc_loss floor overrun, 7.67 ms of 10 s. The call_mrm overrun rows now
+  carry the gap too (the hand sums named only three rows). 0 errors,
+  `check --locked --strict`. The demo's L3 takeover contracts state the
+  same key (README.md: 9992.33 and 26632.33, no verdict moved).
+  docs/island-variants were regenerated from the island contract as it is
+  now (they still lacked the phase 15/16 supervisions); the 65 km/h one
+  now also fails `supervised-fit` on hpc_loss, as the L3 65 km/h variant
+  has since play_launch 0.21.0 (the floor's overrun at 18.06 m/s), so its
+  expectation is `ladder-rung-budget` without the "only error" mark. 15/15
+  verdicts as expected under the pinned 0.23.0 wheel.
+
+  Board regression on the G4 image (island d1bc57a's tree on nano-ros
+  dc244aafd4, ELF sha256 fc5cbb489557e8bd..., no `island_debug_floor_*`
+  symbol; the budget table from the 0.23.0 resolver,
+  `PLAY_LAUNCH_CHECK` = the ros-launch-resolve build of play_launch
+  ebe1c4c2 while the wheels were building). The image now lowers hpc_loss
+  only (#2214), so `stored` lists one hazard where it listed two:
+
+      SUMMARY p10r-encore1 encore: PASS; load 34.62 at act; table 8/8 PASS (+1 n/a), total 3497.03 of 5228.67 ms; trace-check PASS, trace 20,062 of 53,248 B over 40.7 s; stored 3 (hazard-detected x1, hazard-recovered x1, silence-runtime x1); serial in act 0/0 (overruns/bad frames); heap peak 68208 of 92672 B; supervisor not driven, SWT0 fires 0, spin gap max 98.929 ms, priorities spin 5 / reaction 3 AGREE with the plan
+      SUMMARY p10r-a1 a: PASS; load 27.00 at act; table 8/8 PASS (+1 n/a); trace-check PASS, trace 30,724 of 53,248 B over 55.4 s; stored 3 (hazard-detected x1, hazard-recovered x1, silence-runtime x1); serial in act 0/0 (overruns/bad frames); heap peak 68120 of 92672 B; supervisor not driven, SWT0 fires 0, spin gap max 99.328 ms, priorities spin 5 / reaction 3 AGREE with the plan
+      SUMMARY p10r-b1 b: PASS; load 18.99 at act; table 16/16 PASS (+1 n/a), total 16000.40 of 21393.67 ms; trace-check PASS, trace 31,246 of 53,248 B over 54.4 s; stored 3 (hazard-detected x1, hazard-recovered x1, silence-runtime x1); serial in act 0/0 (overruns/bad frames); heap peak 68392 of 92672 B; supervisor not driven, SWT0 fires 0, spin gap max 98.923 ms, priorities spin 5 / reaction 3 AGREE with the plan
+
+  The "+1 n/a" is A1's image row (not judged, issue 2215). Two earlier
+  tries on the same image (p10-encore1, p10-a1) passed their acts but
+  failed trace-check: the host's load (40-144, other users) held the act
+  past the trace buffer (51 KB of 53 KB in 94-133 s); p10-b1 was refused
+  at load 49. The rerun waited for a 1-min load under 25 before each act.
+  Not run: the floor acts (no floor-inject image change in this phase).
 
 ## Tier 3 - the serial hop derived (rlm issue 55)
 
@@ -166,6 +216,27 @@ island and the demo found two kinds of gaps:
 - **L2 a serial-link extension** derives the island's hop.
   Acceptance: the derived hop is within the measured one (81 ms) or the
   difference is explained; the contract stops writing 81 by hand.
+
+### Tier 3 status
+
+- **L1, L2 not started** (2026-11-02). What they need, found while
+  scoping: rlx can derive only `settle.duration`, `hazard.detection`,
+  `hazard.ftti` and `settle.speed_lost`, and an extension's keys live only
+  in the hazard and settle contexts; a transport target needs a new key
+  context (a subscriber endpoint, or a link in the platform file, as issue
+  55 step 2 places the per-class figure), the consumer's lowering of a
+  derived `max_transport` onto the edge (issue 55 step 1, play_launch
+  #0042, is the precondition), an rlm release, a play_launch release
+  (about 2.5 h of wheels), a nano-ros pin bump and the island's own
+  extension registered under the ament resource `rlm_extensions`. The
+  arithmetic is the open question: frame bytes at 921,600 baud and the
+  queue behind the other topics on the link (kinematic_state, control_cmd,
+  control_mode, operation_mode_state) account for some milliseconds; the
+  measured hop is 18.53-46.42 ms (56 ms budget), so most of it is the
+  gateway's and zenoh-pico's scheduling, which no placement fact states.
+  A derived number below the measured maximum cannot replace the measured
+  budget, so L2's likely honest outcome is "derived lower bound, measured
+  budget kept, difference explained".
 
 ## Held
 

@@ -350,6 +350,7 @@ nodes:
               enters: emergency_stop
               mechanism: timer
               observes: mrm_handler/kinematic_state
+              resume: { after: 3 periods }
     pub:
       max_velocity_candidates: { qos: { depth: 1, durability: transient_local } }
       clear_velocity_limit: { qos: { depth: 1, durability: transient_local } }
@@ -390,6 +391,7 @@ nodes:
               reaction: island.floor_override
               mechanism: timer
               observes: mrm_handler/kinematic_state
+              resume: { after: 3 periods }
     sub:
       control_cmd: { min_rate_hz: 30, qos: { depth: 1 }, state: true }
     pub:

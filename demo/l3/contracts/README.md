@@ -93,9 +93,14 @@ total by +943 (comfortable) or +319 (floor) and no verdict, except that the
 floor that overruns and the direct path's own settle (8376.33 ms each) do
 not fit 10 s. That is the variant's speed bound speaking, not a new fault
 of the base file; its expected verdict (`ladder-rung-budget`) still holds.
-The island's resume after a handover (island phase 15, S6) adds at most
-100 ms to the direct path's settle, outside the checker's sum: 9990.33 and
-26630.33 for the base file's two tight rows.
+The island's resume after a handover (island phase 15, S6) is stated on
+both supervisions, `resume: { after: 3 periods }` (rtss-work-2026-demo
+phase 10 G4, rlm v0.3.2, play_launch 0.23.0): the checker charges each
+overrun row 3 of the emergency operator's periods (100.00 ms at 30 Hz) +
+the detection (2 ms), 102 ms. The base file's two tight rows read 9992.33
+(hpc_loss, the floor's overrun) and 26632.33 (odd_exit, the comfortable
+settle's overrun); until phase 10 the gap was added by hand as 100 ms
+(9990.33 and 26630.33). No verdict moved.
 The outputs quoted further down are from earlier releases (each paragraph
 names its own), before the supervised settles; `play_launch check
 <stem>.launch.xml --explain` with the pinned 0.21.0 gives the tables above.
