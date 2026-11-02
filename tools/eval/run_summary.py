@@ -283,7 +283,8 @@ def table(d):
             r[0].startswith("settle at the observed") or "judged by the supervised rows" in note
             or "judged by the floor rows" in note  # island phase15-S4
             or "wired to no brake" in note or "the island's ladder cannot run" in note
-            or note.startswith("info"))  # phase11-S6: the lag per speed, a handover
+            or note.startswith("info")  # phase11-S6: the lag per speed, a handover
+            or r[0].startswith("image:"))  # phase10-A1: the image did not judge its rung
     na = sum(1 for r in rows if apart(r))
     total = next((r for r in rows if r[0].startswith("total")), None)
     s = f"table {ok}/{len(rows) - na} PASS" + (f" (+{na} n/a)" if na else "")
