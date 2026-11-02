@@ -1,9 +1,10 @@
 # demo/carla - the island demo on CARLA
 
 Design and plan: `docs/design/carla-island-demo.md` (units C1-C8). Recipes:
-`just/carla.just`. The CARLA side is carla-scenario-bridge (CSB,
-`NEWSLabNTU/carla-scenario-bridge`, default checkout
-`../carla-scenario-bridge` beside this repo, override with `CSB_DIR`) and its
+`just/carla.just`. The CARLA side is scenario-world-bridge (CSB, renamed
+from carla-scenario-bridge; `NEWSLabNTU/scenario-world-bridge`, default
+checkout `../scenario-world-bridge` beside this repo, override with
+`CSB_DIR`) and its
 submodule autoware_carla_bridge (acb).
 
 | path | what | unit |
