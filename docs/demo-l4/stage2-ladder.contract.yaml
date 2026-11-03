@@ -195,7 +195,7 @@
 version: 1
 
 # ISO 26262's scale, stated rather than assumed.
-severity_levels: [QM, ASIL_A, ASIL_B, ASIL_C, ASIL_D]
+integrity_levels: [QM, ASIL_A, ASIL_B, ASIL_C, ASIL_D]
 
 # The preconditions section 3.1 states in prose, named so that modes can
 # require them. Each is a section 8.1 or 8.2 topic, and each is watched by a
@@ -288,7 +288,7 @@ modes:
 
 hazards:
   odd_unsatisfiable:
-    severity: ASIL_D
+    integrity: ASIL_D
     description: >-
       the HPC stops declaring an operating domain the island can accept, so
       the vehicle is being driven in a domain the island has measured as
