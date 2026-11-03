@@ -77,11 +77,11 @@
 version: 1
 
 # ISO 26262's scale, stated rather than assumed.
-severity_levels: [QM, ASIL_A, ASIL_B, ASIL_C, ASIL_D]
+integrity_levels: [QM, ASIL_A, ASIL_B, ASIL_C, ASIL_D]
 
 hazards:
   hpc_loss:
-    severity: ASIL_D
+    integrity: ASIL_D
     description: >-
       the HPC stops producing its 100 Hz heartbeat, so nothing outside the
       island is still planning or deciding; the island has to reach its own

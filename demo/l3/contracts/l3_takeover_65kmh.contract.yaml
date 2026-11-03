@@ -35,7 +35,7 @@
 #                               handler reads the deadline on its 100 ms
 #                               tick, and that late notice is charged in the
 #                               149 ms `call_mrm` of the rung below, from
-#                               the deadline (`window-expiry`), once.
+#                               the deadline (`dwell-expiry`), once.
 #   odd_exit interval 30 s      decision 3, a stated judgement like the 3 s
 #                               of the island contract.
 #   hpc_loss interval 10 s      NOT the island's 3 s. At 30 km/h the
@@ -89,7 +89,7 @@ version: 1
 use:
   vehicle.braking: "^1"
 
-severity_levels: [QM, ASIL_A, ASIL_B, ASIL_C, ASIL_D]
+integrity_levels: [QM, ASIL_A, ASIL_B, ASIL_C, ASIL_D]
 
 functions:
   # Lost by silence: the HPC is alive while the stream arrives.
@@ -118,7 +118,7 @@ supervision:
 
 hazards:
   odd_exit:
-    severity: ASIL_B        # illustrative; HARA-owned
+    integrity: ASIL_B        # illustrative; HARA-owned
     description: >-
       the vehicle leaves its operating domain (speed bound or weather) while
       the ADS drives; the driver must take over within the takeover window
@@ -132,7 +132,7 @@ hazards:
     ftti: 30s
     enters: l3_engaged
   hpc_loss:
-    severity: ASIL_D
+    integrity: ASIL_D
     description: >-
       the HPC stops; the availability stream goes silent and only the island
       is left to stop the vehicle
@@ -151,7 +151,7 @@ modes:
     description: the driver is asked to take over; the ADS keeps driving
     requires: [hpc_alive]
     reaction: island.tor
-    window: { duration: 10s, param: mrm_handler.takeover_request_timeout }
+    min_dwell: { duration: 10s, param: mrm_handler.takeover_request_timeout }
     exit: { holds: driver_took_over, to: manual }
   comfortable_stop:
     description: in-lane stop by the HPC's planner at the operator's request

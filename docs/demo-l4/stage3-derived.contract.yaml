@@ -35,12 +35,12 @@
 
 version: 1
 
-severity_levels: [QM, ASIL_A, ASIL_B, ASIL_C, ASIL_D]
+integrity_levels: [QM, ASIL_A, ASIL_B, ASIL_C, ASIL_D]
 
 hazards:
   # Section 9.2's hazard, as stage 1 declares it.
   hpc_loss:
-    severity: ASIL_D
+    integrity: ASIL_D
     description: >-
       the HPC stops producing its 100 Hz heartbeat, so nothing outside the
       island is still planning or deciding
