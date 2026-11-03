@@ -5,7 +5,7 @@ is one `play_launch check` computes or the board checks at run time. No
 term is added by hand in a contract comment, and no verdict can change
 because a tool version drifted.
 
-**Status (2026-11-03): tier 1 done (A1-A4); tier 2 done (G1, G2, G4; G3 not needed); tier 3 (links) in progress: P1-P4 done, P5 held, P6 deferred.**
+**Status (2026-11-03): tier 1 done (A1-A4); tier 2 done (G1, G2, G4; G3 not needed); tier 3 (links) done: P1-P4 and the island's adoption, P5 not adopted (user decision), P6 deferred.**
 
 ## Why
 
@@ -268,8 +268,10 @@ written down with its source, checked against later runs, and monitored.
   their source stays the board traces.
 - **P4 done.** `check --against <run>`: `transport-exceeded` (error),
   `link-unmeasured` (warning), from the run's `interception/events.jsonl`.
-- **Island adoption (branch p97-links, c867e3f; lands with the nano-ros
-  pin that carries play_launch 0.24.0).** The three flows across the UART
+- **Island adoption done (island main b2ed56d: c867e3f the links,
+  e773c41 play_launch 0.24.0 + iso26262 1.1.0 relocked, 337e08f nano-ros
+  3ae24e8063 = PR 3062, 388247c no monitor by decision, b2ed56d the board
+  tools read phase 98's table words).** The three flows across the UART
   are three links with their measured sources and runs:
   `gate_availability` 56 ms (max 46.42, n 12), `localization_kinematic_state`
   36 ms (max 29.43, n 361), `gateway_control_mode` 143 ms (max 118.78, n
@@ -279,25 +281,47 @@ written down with its source, checked against later runs, and monitored.
   row 9992.33 by 20 ms past its FTTI (7.67 ms of slack) with no run having
   observed it. `--explain`: every row and route unchanged, the guard edge
   reads `link 'gate_availability'; measured`, no `transport-inline`.
-- **P5 held: user decision needed (stopped as hard in practice).** The
-  island's clocks across the UART are not synchronised (no clock sync
-  invented), so a monitor can only time arrival gaps: on the availability,
-  no arrival within the gate's period + the bound, 100 + 56 = 156 ms (+ the
-  executor's check). That is an omission detector, tighter than the 500 ms
-  the handler applies, so it would become hpc_loss's detector (500 ->
-  about 190 ms), and its reaction would be the island supervisor's safe
-  state (the image can start only that, through the reaction hook), not
-  the handler's call_mrm: the encore act's behaviour and hpc_loss's rows
-  change. On the board the availability's gaps in normal driving reach
-  124.8 ms (846 gaps, p10a-a1/b1, p10c-a1/b1), so the window leaves about
-  31 ms for host-side scheduling, on a host whose load reached 300 today.
-  Options: (a) the monitor as above, accepting the new detector and
-  reaction for hpc_loss (re-derive the rows, rework the encore act); (b)
-  the handler's own availability timeout set to the gap window
-  (application mechanism, call_mrm kept, not emitted by the realizer);
-  (c) links measured and sourced, unmonitored (as landed;
-  `measured-unsupervised` stays a warning). The link-delay act waits on
-  this.
+- **Board on the links image (island b2ed56d, play_launch 0.24.0 on the
+  host), one try each, load under 25:**
+
+  | act | SUMMARY | image route row |
+  |---|---|---|
+  | p10e-encore1 | PASS, table 9/9, trace-check PASS | hpc_loss/emergency_stop 245: met, PASS (detected 574 ms after the fault) |
+  | p10e-a1 | PASS, table 8/8 (+1 n/a), trace-check PASS | odd_exit: n/a, reported fault (#2214) |
+  | p10e-b1 | PASS, table 16/16 (+1 n/a), trace-check PASS | odd_exit: n/a, reported fault (#2214) |
+
+  A first set (p10d-*) ran before b2ed56d: play_launch 0.24.0 prints the
+  table in phase 98's words (`level`, `mrc`, `dwell`), the island's
+  `parse_explain` read none, and the tables came out 0/0 (vacuous). Fixed
+  in b2ed56d; re-rendered offline, those runs give the same 9, 8 (+1),
+  16 (+1) rows, and p10e is the clean rerun. The demo's contract check
+  takes the renamed rule ids (`degradation-level-budget`,
+  `fallback-without-mrc`) and the relocked iso26262 1.1.0.
+- **P5 not adopted (user decision 2026-11-03).** Reason: the UART's
+  clocks are not synchronised (no clock sync invented), so a link monitor
+  could only time arrival gaps; on the availability that is an omission
+  detector at the gate's period + the bound, 100 + 56 = 156 ms (+ the
+  executor's check), tighter than the handler's 500 ms, which would replace
+  hpc_loss's detector and its reaction (the image can start only the island
+  supervisor's safe state, not call_mrm). The availability's gaps in normal
+  driving reach 124.8 ms (846 gaps, p10a-a1/b1, p10c-a1/b1), leaving about
+  31 ms against host-side scheduling. So: no runtime link monitor; the
+  links stay measured and sourced, `measured-unsupervised` stays a
+  warning, hpc_loss keeps its 500 ms detector and call_mrm, and every row
+  and the encore act are unchanged. `check --against` holds the bound
+  instead.
+- **check --against, in place of the link-delay act.** A recorded run whose
+  link exceeds its bound fails: play_launch's fixture
+  `contract_takeover_named_link/run_over` (the island's shape, link
+  `host_serial` 57 ms; one of two messages across it took 73.5 ms) gives
+  `Links in ...: host_serial: 2 sample(s), max 73.50ms` and
+  `error[transport-exceeded]: link 'host_serial': 1 of 2 message(s) took
+  longer than its max_transport 57.00ms ...; the worst 73.50ms on
+  /availability into /handler`, exit non-zero (play_launch 6c33f6e5, a
+  test). Against the island's own runs the three links read
+  `link-unmeasured`: the island's takes are on the board, outside the
+  interception record, and across the UART the clocks are not comparable;
+  their bounds stay sourced from the board traces.
 
 ## Held
 
