@@ -4,7 +4,7 @@
 # inputs, into build/timeline/<id>/.
 #
 #   tools/eval/run-board.sh [options] a|b|encore <run-id>
-#   tools/eval/run-board.sh [options] floor-drop|floor-stall|floor-hold|floor-stall-after <run-id>
+#   tools/eval/run-board.sh [options] floor-drop|floor-stall|floor-stall-now|floor-hold|floor-stall-after <run-id>
 #
 # The floor acts (island phase15-S4) are the encore with one of the
 # emergency stop's failures injected over SWD once the vehicle drives, before
@@ -13,6 +13,10 @@
 # gate image has none of the words):
 #   floor-drop   the handler's emergency operate request is not sent
 #   floor-stall  the emergency operator's tick stops once it is OPERATING
+#   floor-stall-now  the same tick stops at the fault, whatever its state, so
+#                the emergency rung's output is silent at the detection and
+#                the image's hazard observer reports the rung's route missed
+#                (hazard-route-runtime; phase 10 A1); judged as floor-stall
 #   floor-hold   the speed the island sees is held at RB_FLOOR_HOLD_MM_S
 #                (1000): it never sees a standstill
 #   floor-stall-after  the encore with the handler's fault tick overrun
@@ -234,13 +238,14 @@ if [ "$link_down" = 1 ]; then
     rm -f "$linkstate"; echo "run-board: the kept link is down"
     exit 0
 fi
-act="${1:?act: a|b|encore|floor-drop|floor-stall|floor-hold|floor-stall-after}"
+act="${1:?act: a|b|encore|floor-drop|floor-stall|floor-stall-now|floor-hold|floor-stall-after}"
 id="${2:?run id}"
 # island phase15-S4: a floor act is the encore with a floor failure injected
 floor=""
 case "$act" in floor-drop|floor-stall|floor-hold) floor="${act#floor-}"; act=encore;;
-    floor-stall-after) floor=stall-after; act=encore;; esac
-case "$act" in a|b|encore) ;; *) echo "run-board: act is a, b, encore or floor-drop|floor-stall|floor-hold|floor-stall-after" >&2; exit 2;; esac
+    floor-stall-after) floor=stall-after; act=encore;;
+    floor-stall-now) floor=stall-now; act=encore;; esac
+case "$act" in a|b|encore) ;; *) echo "run-board: act is a, b, encore or floor-drop|floor-stall|floor-stall-now|floor-hold|floor-stall-after" >&2; exit 2;; esac
 case "$target" in board|qemu) ;; *) echo "run-board: --target board|qemu" >&2; exit 2;; esac
 case "$sim" in planning|carla) ;; *) echo "run-board: --sim planning|carla" >&2; exit 2;; esac
 if [ "$target" != board ] && [ $((keep_link + keep_boot + late_join)) -gt 0 ]; then

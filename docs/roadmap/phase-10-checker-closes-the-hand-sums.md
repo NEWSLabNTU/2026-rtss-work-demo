@@ -5,7 +5,7 @@ is one `play_launch check` computes or the board checks at run time. No
 term is added by hand in a contract comment, and no verdict can change
 because a tool version drifted.
 
-**Status (2026-11-02): tier 1 A2-A4 done, A1 blocked on nano-ros issue 2215; tier 2 done (G1, G2, G4; G3 not needed); tier 3 not started.**
+**Status (2026-11-03): tier 1 done (A1-A4); tier 2 done (G1, G2, G4; G3 not needed); tier 3 (links) in progress: P1-P4 done, P5 held, P6 deferred.**
 
 ## Why
 
@@ -48,39 +48,34 @@ island and the demo found two kinds of gaps:
 
 ### Tier 1 results
 
-- **A1 not met; blocked on nano-ros (issue 2215).** What the image does at
-  nano-ros 4153448193 (the generated entry, `build-board/
-  zephyr_entry_nros_main_generated.cpp`): it bakes the ladder (hpc_loss:
-  emergency_stop, route 245 ms, output emergency_control_cmd; odd_exit:
-  takeover_request 205 on takeover_request_state, comfortable_stop 149 with
-  no output row, emergency_stop 189), so it does emit `hazard-route-runtime`
-  on a miss. It judges nothing during an act, for three reasons found on the
-  board's own traces (p16f-e1/b1, p16g-a1):
-  1. the hazard observer reads the availability's age row, and the C++
-     subscription path never feeds an age row (nano-ros issue 2215, open,
-     filed here: `add_arena_subscription_c_callback_with_capture` attaches
-     no age cell; no epoch on the board either). The row reports
-     `silence-runtime` at arming, both hazards read `hazard-detected` then
-     and never recover, so the act's real fault is never a new detection
-     and no rung is judged in it;
-  2. odd_exit, a reported (value) fault, was lowered onto that silence row
-     (nano-ros #2214, PR 3013, fixed here: a hazard whose `on:` names no
-     omission class is no longer observed through it);
-  3. the rung outputs are periodic publishers (the operator's 30 Hz
-     command, the handler's 10 Hz request state), and the observer judges
-     a count that moves, so "answered" is "a tick ran", not "the rung's
-     reaction left"; nothing requests a mode, so it never follows a fall.
-  Done here: the acts read the image's verdict (tools/eval/analysis.py
-  `image_route`, one table row per act: FAIL on a `hazard-route-runtime`,
-  PASS when the hazard is detected in the act and no verdict comes, n/a
-  with the reason otherwise; selftest added, f51bcd9). On every recorded
-  act the row reads n/a ("detected 32 s before the fault, at arming, never
-  recovered"). The trace's own route rows (the checker's route beside the
-  measured one, per rung) were already in every act's table. Left: issue
-  2215 is a nano-ros policy decision (a stamp offset through the C++
-  register call, or arrival evidence for the silence lease with no epoch);
-  until it lands, "every rung judged by the image" and "an injected
-  overrun shows the miss" cannot be shown on this board.
+- **A1 done (island b250eae; nano-ros a3e32a1c0c, PR 3033 fixing issue
+  2215).** The C++ subscription path now passes the message's stamp offset
+  through its register call, so the availability's age row is fed like the
+  other paths (no epoch on the board: the takes are counted, so the
+  silence lease judges arrivals; max-age is not judged here). The
+  observer no longer reports `silence-runtime` at arming, so the act's
+  fault is a new detection and the rung is judged in it. Acceptance (user
+  decision 2026-11-03): encore PASS, a and b n/a with the reason (odd_exit
+  is a reported value fault, which no row the image bakes can see, nano-ros
+  #2214), and an injected overrun FAIL. Board, image b250eae (gate image
+  with no `island_debug_floor_*` symbol), one try each, load under 25:
+
+  | act | SUMMARY | image route row |
+  |---|---|---|
+  | p10c-encore1 | PASS, table 9/9, trace-check PASS | hpc_loss/emergency_stop 245: met, PASS (detected 560 ms after the fault) |
+  | p10c-a1 | PASS, table 8/8 (+1 n/a), trace-check PASS | odd_exit/takeover_request 205: n/a, reported fault (#2214) |
+  | p10c-b1 | PASS, table 16/16 (+1 n/a), trace-check PASS | odd_exit/takeover_request 205: n/a, reported fault (#2214) |
+  | p10c-floor-stall-now1 | floor check PASS (11/11 record, trace rows PASS); FAIL on the one table row, as intended | hpc_loss/emergency_stop: measured 300, declared 245, FAIL |
+
+  The injected overrun is the new floor-inject act `floor-stall-now`
+  (island fe37cae, marker 0xFFFFFFF8): the emergency operator's tick stops
+  at the fault, whatever its state, so the rung's output is silent when the
+  HPC loss is detected; the image reports `hazard-route-runtime` (measured
+  300 > 245) and the floor (route 4) still stops the vehicle (last sample
+  -> standstill 4614.28 ms of 6827). Done here: run-board.sh
+  `floor-stall-now`, analysis.py `FLOOR_INJECT` 0xFFFFFFF8, floor_check.py
+  `image_miss`. History: before 2215 every act's row read n/a ("detected
+  32 s before the fault, at arming, never recovered").
 
 - **A2 done (island c061dbe).** Nothing to add to the contract:
   vehicle.braking 1.1.0 (bundled with play_launch 0.22.1) already states
@@ -208,35 +203,57 @@ island and the demo found two kinds of gaps:
   at load 49. The rerun waited for a 1-min load under 25 before each act.
   Not run: the floor acts (no floor-inject image change in this phase).
 
-## Tier 3 - the serial hop derived (rlm issue 55)
+## Tier 3 - links: transport measured, sourced and monitored
 
-- **L1 a transport derive target** in rlm (issue 55 steps 2-3): a link's
-  transport is derived from its placement (baud, frame size, framing and
-  middleware overhead, queueing behind the other topics on the link).
-- **L2 a serial-link extension** derives the island's hop.
-  Acceptance: the derived hop is within the measured one (81 ms) or the
-  difference is explained; the contract stops writing 81 by hand.
+Design: rlm `docs/design/links.md`; plan: play_launch
+`docs/roadmap/phase-97-links.md`. Replaces the serial-hop derivation
+(L1/L2, below), dropped by user decision as impractical.
 
-### Tier 3 status
+- **P1 one transport reader** (play_launch #0042's last reader): the
+  per-manifest chain sum reads each hop by the same precedence as the walk.
+  Acceptance: a two-subscriber fixture; the island's totals before/after
+  recorded, any change explained.
+- **P2 `links:`** in rlm: a subscriber names its link; `link-unsourced`,
+  `transport-inline`. rlm and play_launch releases; `--explain` shows each
+  edge's link and source.
+- **P3 `measure` proposes link bounds** from an interception run (observed
+  max x margin, the run named); the clock caveat.
+- **P4 `check --against`**: `transport-exceeded`, `link-unmeasured`.
+- **P5 runtime monitor** on a link (nano-ros realizer; the walk charges its
+  detection; `link-unmonitored`).
+- **P6 guaranteed links** (TSN, CAN schedule): deferred until a consumer has
+  one (the AUO SGSS project's TSN phase).
+- **Island adoption.** The serial link declared once with its measured
+  source; the three inline `max_transport` copies dropped; the link
+  monitored with a declared reaction. Board: encore, a, b PASS plus one act
+  that delays the link past its bound and shows the link fault and the
+  reaction.
 
-- **L1, L2 not started** (2026-11-02). What they need, found while
-  scoping: rlx can derive only `settle.duration`, `hazard.detection`,
-  `hazard.ftti` and `settle.speed_lost`, and an extension's keys live only
-  in the hazard and settle contexts; a transport target needs a new key
-  context (a subscriber endpoint, or a link in the platform file, as issue
-  55 step 2 places the per-class figure), the consumer's lowering of a
-  derived `max_transport` onto the edge (issue 55 step 1, play_launch
-  #0042, is the precondition), an rlm release, a play_launch release
-  (about 2.5 h of wheels), a nano-ros pin bump and the island's own
-  extension registered under the ament resource `rlm_extensions`. The
-  arithmetic is the open question: frame bytes at 921,600 baud and the
-  queue behind the other topics on the link (kinematic_state, control_cmd,
-  control_mode, operation_mode_state) account for some milliseconds; the
-  measured hop is 18.53-46.42 ms (56 ms budget), so most of it is the
-  gateway's and zenoh-pico's scheduling, which no placement fact states.
-  A derived number below the measured maximum cannot replace the measured
-  budget, so L2's likely honest outcome is "derived lower bound, measured
-  budget kept, difference explained".
+Why not a derivation (the dropped L1/L2, user decision 2026-11-03):
+contracts state only what can be held in practice. The serial hop is
+mostly platform behaviour (batching, flush timing, scheduling of the
+gateway and zenoh-pico), so a derivation from baud and frame size gives
+only a lower bound beside the same measured number. The hop is measured,
+written down with its source, checked against later runs, and monitored.
+
+### Tier 3 results
+
+- **P1 done (rlm f938c4e).** The island's three per-subscriber
+  `max_transport` values (the phase-97 plan counted eleven; this contract
+  has three: availability 56, kinematic_state 36, control_mode 143) were
+  read by the walk and the derivation already, and by rlm's per-manifest
+  `chain-latency` flat sum not at all (it read the deprecated topic-level
+  key only). Totals before/after (`check --explain` on the island, play_launch
+  0.23.0 against the P1 resolver): every hazard row, route and overrun row
+  is unchanged (hpc_loss 5228.67, the supervised-fit rows 9992.33, 19741.33,
+  26306.33, ...). One new warning: `chain-latency` on the event chain
+  `island.emergency_stop` (budget 210): the flat sum is 149 (call_mrm) +
+  235 (56 + 36 + 143, every hop of the manifest) = 384. The fallback sums
+  every node and hop of the manifest, by design pessimistic, and the
+  consumer drops it only where it traced the chain's route, which it does
+  not for this reaction chain; before P1 it summed 0 transport and so did
+  not fire. A warning, not a verdict; the walk's 188.33 for the chain is
+  the number the hazard rows use.
 
 ## Held
 
