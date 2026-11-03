@@ -67,7 +67,10 @@ SUM, MON, TRACE = "checker sum, trace", "runtime monitor, trace", "trace"
 # island phase15-S4: the floor's injected failures (CONFIG_ISLAND_DEBUG_FLOOR_
 # INJECT, the island-floor-inject image; run-board.sh floor-drop|floor-stall|
 # floor-hold), by the SUPERVISOR_INJECT code each records when it is taken.
-FLOOR_INJECT = {0xFFFFFFFC: "drop", 0xFFFFFFFB: "stall", 0xFFFFFFFA: "hold"}
+# 0xFFFFFFF8 (phase 10 A1, floor-inject stall-now): the operator's tick stops
+# at the fault rather than once OPERATING; the floor's routes judge it as a
+# stall
+FLOOR_INJECT = {0xFFFFFFFC: "drop", 0xFFFFFFFB: "stall", 0xFFFFFFFA: "hold", 0xFFFFFFF8: "stall"}
 # Route 3's due from the handler's emergency call: CONFIG_ISLAND_SUPERVISOR_
 # EMERGENCY_MS (the emergency settle at the entry speed + its response,
 # 4484.33 rounded up) + the standstill observation. The direct path's own due

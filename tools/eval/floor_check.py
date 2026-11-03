@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A floor act's verdict from the board's record and the trace (island phase15-S4).
 
-  floor_check.py <run dir> drop|stall|hold|stall-after
+  floor_check.py <run dir> drop|stall|stall-now|hold|stall-after
 
 run-board.sh runs it after the table on the floor acts (floor-drop,
 floor-stall, floor-hold: the encore with one of the emergency stop's failures
@@ -37,7 +37,7 @@ import render  # noqa: E402
 import tlcommon as tl  # noqa: E402
 import violations  # noqa: E402
 
-KINDS = ("drop", "stall", "hold", "stall-after")
+KINDS = ("drop", "stall", "hold", "stall-after", "stall-now")
 
 
 def record_checks(d, kind, hold_mm_s, det):
@@ -71,7 +71,7 @@ def record_checks(d, kind, hold_mm_s, det):
     chk("floor dues judged on fresh kinematic_state", d["stale_at_due"] == 0,
         f"stale_at_due {d['stale_at_due']}"
         + (f"; dues re-armed before any kinematic_state since boot {d['floor_unseen']}" if "floor_unseen" in d else ""))
-    if kind in ("drop", "stall"):
+    if kind in ("drop", "stall", "stall-now"):
         chk("one route-4 verdict", r4["fired"] == 1, f"verdicts {r4['fired']}")
         chk("the direct path's response check met (no false early verdict)", d["response_met"] >= 1,
             f"response_met {d['response_met']}, waits {d['response_waits']}")
@@ -107,6 +107,20 @@ def trace_checks(run_dir):
         f = an.fmt(obs) if isinstance(obs, float) else obs
         out.append((v["term"], ok is True, f"{'-' if f is None else f} against {v['declared']}"))
     return out, (r["observed"].get("floor") or {})
+
+
+def image_miss(run_dir):
+    """phase 10 A1, floor-stall-now: the operator's tick stopped at the fault,
+    so the emergency rung's output is silent when the HPC loss is detected; the
+    image's hazard observer must judge the rung's route a miss
+    (`hazard-route-runtime`, measured over the declared route)."""
+    ev, text, rows, cfg = render.load_run(run_dir)
+    r = an.analyze(ev, rows, text, windows=cfg.get("windows"), entry_speed=cfg.get("entry_speed"))
+    ir = (r or {}).get("image_route") or {}
+    miss = ir.get("status") == "miss"
+    detail = (f"hazard-route-runtime {ir.get('hazard')}/{ir.get('rung')}: measured {ir.get('measured')} ms, "
+              f"declared {ir.get('declared')} ms" if miss else f"status {ir.get('status')}")
+    return [("the image reported the emergency rung's route missed", miss, detail)]
 
 
 def hold_wire(run_dir):
@@ -234,7 +248,7 @@ def main():
         rec = [("the supervisor record (supervisor.bin)", False, "not read")]
     trc, f = trace_checks(run_dir)
     wire, wv = hold_wire(run_dir) if kind == "hold" else ([], {})
-    trc = trc + wire
+    trc = trc + wire + (image_miss(run_dir) if kind == "stall-now" else [])
     ok = all(c[1] for c in rec + trc)
     print(f"floor {kind}: record (island_supervisor_record over SWD)")
     for what, good, detail in rec:
