@@ -255,6 +255,50 @@ written down with its source, checked against later runs, and monitored.
   not fire. A warning, not a verdict; the walk's 188.33 for the chain is
   the number the hazard rows use.
 
+- **P2 done (rlm v0.3.4).** `links:` at the root, `sub.<ep>.link` on a
+  subscriber (only a subscriber names a link: a transport is the hop into
+  one subscriber, phase 90 G3), `source.measured.run`, `link-unsourced`,
+  `transport-inline`. A link's number is put on its subscribers at parse,
+  so the walk and the derivation read it unchanged. `--explain` names the
+  link and the source on a route's guard edge.
+- **P3 done.** `measure <run> --model <m>` proposes each link's bound
+  (observed publish -> take max x 1.2, the run named) or reports it
+  unmeasured. The interception record sees only processes on this host,
+  so the island's links are reported unmeasured, with the clock caveat;
+  their source stays the board traces.
+- **P4 done.** `check --against <run>`: `transport-exceeded` (error),
+  `link-unmeasured` (warning), from the run's `interception/events.jsonl`.
+- **Island adoption (branch p97-links, c867e3f; lands with the nano-ros
+  pin that carries play_launch 0.24.0).** The three flows across the UART
+  are three links with their measured sources and runs:
+  `gate_availability` 56 ms (max 46.42, n 12), `localization_kinematic_state`
+  36 ms (max 29.43, n 361), `gateway_control_mode` 143 ms (max 118.78, n
+  5, includes the gateway's downsampling wait). The subscribers name their
+  link; the three inline numbers are gone. They are kept apart rather than
+  one UART number: 56 on kinematic_state would raise the hpc_loss overrun
+  row 9992.33 by 20 ms past its FTTI (7.67 ms of slack) with no run having
+  observed it. `--explain`: every row and route unchanged, the guard edge
+  reads `link 'gate_availability'; measured`, no `transport-inline`.
+- **P5 held: user decision needed (stopped as hard in practice).** The
+  island's clocks across the UART are not synchronised (no clock sync
+  invented), so a monitor can only time arrival gaps: on the availability,
+  no arrival within the gate's period + the bound, 100 + 56 = 156 ms (+ the
+  executor's check). That is an omission detector, tighter than the 500 ms
+  the handler applies, so it would become hpc_loss's detector (500 ->
+  about 190 ms), and its reaction would be the island supervisor's safe
+  state (the image can start only that, through the reaction hook), not
+  the handler's call_mrm: the encore act's behaviour and hpc_loss's rows
+  change. On the board the availability's gaps in normal driving reach
+  124.8 ms (846 gaps, p10a-a1/b1, p10c-a1/b1), so the window leaves about
+  31 ms for host-side scheduling, on a host whose load reached 300 today.
+  Options: (a) the monitor as above, accepting the new detector and
+  reaction for hpc_loss (re-derive the rows, rework the encore act); (b)
+  the handler's own availability timeout set to the gap window
+  (application mechanism, call_mrm kept, not emitted by the realizer);
+  (c) links measured and sourced, unmonitored (as landed;
+  `measured-unsupervised` stays a warning). The link-delay act waits on
+  this.
+
 ## Held
 
 - Provenance field (`source:`, play_launch phase 85 D7): nice to have.
