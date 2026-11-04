@@ -3,7 +3,7 @@
 # stage3-partitions.system.posix.yaml: nothing may collapse for want of
 # priorities.
 target: posix
-mapper: chain_aware
+priority_assignment: chain_aware
 
 resources:
   rt_priority_band: { min: 10, max: 80 }

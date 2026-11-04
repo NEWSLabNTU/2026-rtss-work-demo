@@ -50,7 +50,7 @@
 #
 # The budget line is still there, and still fits:
 #
-#   info[fault-reaction-budget]: ... 2240.00ms fits the fault-tolerant time
+#   info[fault-reaction-time]: ... 2240.00ms fits the fault-tolerant time
 #   interval 10000.00ms with 7760.00ms of slack
 #
 # Every number in this file is still correct. The arithmetic of the reaction
@@ -169,7 +169,7 @@ hazards:
       the vehicle is being driven in a domain the island has measured as
       unsatisfiable and nothing on the HPC side is answering the demand to
       leave it
-    guards: [/si/in/odd_status]
+    monitors: [/si/in/odd_status]
     on: omission
     ftti: 10s
     enters: ads_active

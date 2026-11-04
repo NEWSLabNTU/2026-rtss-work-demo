@@ -32,13 +32,16 @@ PL="${PLAY_LAUNCH:-play_launch}"
 declare -A EXPECT_EVAL=(
     # play_launch 0.24.0 (rlm v0.3.3, phase 98) names the rules in the
     # standards' words: ladder-rung-budget is degradation-level-budget,
-    # ladder-unterminated is fallback-without-mrc.
+    # ladder-unterminated is fallback-without-mrc. play_launch 0.25.0 (rlm
+    # v0.3.8): a time limit is not a budget, so fault-reaction-budget is
+    # fault-reaction-time and degradation-level-budget is
+    # degradation-level-time.
     # docs/demo-l4/run.sh: each "B" run is a one-number change that the
     # checker must REJECT. A pass here would be the regression.
     [docs/demo-l4/stage0-interface-broken]=1:rate-hierarchy
-    [docs/demo-l4/l4_current]=1:fault-reaction-budget       # 500 ms watchdog
+    [docs/demo-l4/l4_current]=1:fault-reaction-time         # 500 ms watchdog
     [docs/demo-l4/stage2-noFloor]=1:fallback-without-mrc
-    [docs/demo-l4/stage2-rungBudget]=1:degradation-level-budget
+    [docs/demo-l4/stage2-rungBudget]=1:degradation-level-time
     # phase8-W6's one-line variants of the takeover contract: each must
     # fail its comfortable-stop rung and nothing else (demo/l3/contracts/
     # README.md). The base contract and the island's own contract pass
@@ -46,21 +49,21 @@ declare -A EXPECT_EVAL=(
     # takeover keys, window-expiry).
     # play_launch 0.21.0: 65kmh also fails supervised-fit on hpc_loss (the
     # floor's overrun at 18.06 m/s, 17674.33 ms of 10 s), README.md.
-    [demo/l3/contracts/l3_takeover_window20]=1:degradation-level-budget   # 31719.67 ms
-    [demo/l3/contracts/l3_takeover_65kmh]=1:degradation-level-budget      # 31449.67 ms
+    [demo/l3/contracts/l3_takeover_window20]=1:degradation-level-time     # 31719.67 ms
+    [demo/l3/contracts/l3_takeover_65kmh]=1:degradation-level-time        # 31449.67 ms
     # phase10-B5: the same two one-line variants of the island's OWN
     # contract (docs/island-variants/), whose detection (100 ms) and
     # comfortable-stop route (149 ms) are the island's, not the composed
     # demo's; the 20 s one raises takeover_request_timeout with it, so the
     # comfortable-stop rung is the only error.
-    [docs/island-variants/safety_island_window20]=1:degradation-level-budget!  # 31393.67 ms
+    [docs/island-variants/safety_island_window20]=1:degradation-level-time!  # 31393.67 ms
     # phase10-G4: regenerated from the island contract as it is now (the
     # supervised floor and its response check, phase 15/16, and `resume:`),
     # the 65 km/h one also fails supervised-fit on hpc_loss, as the L3
     # variant does since play_launch 0.21.0: at 18.06 m/s the floor's
     # overrun rows (its own settle twice) do not fit 10 s. The speed bound
     # speaking; its comfortable-stop rung still fails as before.
-    [docs/island-variants/safety_island_65kmh]=1:degradation-level-budget      # 31123.67 ms
+    [docs/island-variants/safety_island_65kmh]=1:degradation-level-time        # 31123.67 ms
 )
 
 [ -f third-party/safety-island/src/safety_island_bringup/package.xml ] || {

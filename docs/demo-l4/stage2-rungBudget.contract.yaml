@@ -26,7 +26,7 @@
 #
 # THE DIAGNOSTIC
 #
-#   error[ladder-rung-budget]: hazard 'odd_unsatisfiable': fallback rung
+#   error[degradation-level-time]: hazard 'odd_unsatisfiable': fallback rung
 #   'b1_degrade_ads' cannot make the fault-tolerant time interval - detection
 #   2000.00ms + reaction 10230.00ms + settle 0.00ms = 12230.00ms against
 #   10000.00ms. A graded reaction is a promise in its own right, not only a
@@ -173,7 +173,7 @@ hazards:
       the vehicle is being driven in a domain the island has measured as
       unsatisfiable and nothing on the HPC side is answering the demand to
       leave it
-    guards: [/si/in/odd_status]
+    monitors: [/si/in/odd_status]
     on: omission
     ftti: 10s
     enters: ads_active

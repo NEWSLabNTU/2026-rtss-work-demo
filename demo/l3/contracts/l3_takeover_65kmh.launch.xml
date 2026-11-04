@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!-- VARIANT of l3_takeover.launch.xml, identical to it: the one change is
      the ODD speed bound in l3_takeover_65kmh.contract.yaml, 65 km/h instead
-     of 30. Expected: ladder-rung-budget on the comfortable-stop rung, exit 1;
+     of 30. Expected: degradation-level-time on the comfortable-stop rung, exit 1;
      both floors still fit.
 
      The takeover scenario of phase 8 (docs/roadmap/phase-8-rtss-work-demo.md,
