@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Sourced by carla-scenario-bridge's `just ego-av` as EGO_OVERLAY (between
+# Sourced by scenario-world-bridge's `just ego-av` as overlay:= (between
 # Autoware and acb; just/carla.just sets it). Two things for the CARLA ego on
 # rmw_zenoh_cpp (docs/design/carla-island-demo.md, unit C1):
 #   * the island's overlay (build/l3-host-ws, `just l3-host-ws`): its

@@ -1,5 +1,5 @@
 # play_launch runtime config for the CARLA ego on rmw_zenoh_cpp (unit C1;
-# just/carla.just passes it to CSB's `just ego-av` via EGO_PLAY_LAUNCH_ARGS).
+# just/carla.just passes it to CSB's `just ego-av` as play_launch_args:=).
 #
 # Why: the ego runs in play_launch's isolated container mode (one process,
 # hence one zenoh session, per composable: ~200 sessions joining at once), and

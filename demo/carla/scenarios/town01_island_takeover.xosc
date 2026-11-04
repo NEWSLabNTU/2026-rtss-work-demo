@@ -15,24 +15,22 @@
 		<ParameterDeclaration name="IslandOddPolygon" parameterType="string" value="330.0,-138.0;240.0,-138.0;240.0,-126.0;330.0,-126.0" />
 		<ParameterDeclaration name="IslandOddMaxSpeed" parameterType="double" value="30.0" />
 	</ParameterDeclarations>
-	<CatalogLocations />
+	<CatalogLocations><VehicleCatalog><Directory path="$(find-pkg-share sim_vehicle_spec)/catalogs" /></VehicleCatalog></CatalogLocations>
 	<RoadNetwork>
 		<LogicFile filepath="$(env CARLA_MAPS)/Town01" />
 	</RoadNetwork>
 	<Entities>
 		<ScenarioObject name="ego">
-			<Vehicle name="vehicle.tesla.model3" vehicleCategory="car">
-				<BoundingBox>
-					<Center x="1.5" y="0.0" z="0.9" />
-					<Dimensions width="2.1" height="1.8" length="4.5" />
-				</BoundingBox>
-				<Performance maxSpeed="7.0" maxAcceleration="15.0" maxDeceleration="15.0" />
-				<Axles>
-					<FrontAxle maxSteering="0.5" wheelDiameter="0.6" trackWidth="1.8" positionX="3.1" positionZ="0.3" />
-					<RearAxle maxSteering="0.0" wheelDiameter="0.6" trackWidth="1.8" positionX="0.0" positionZ="0.3" />
-				</Axles>
-				<Properties />
-			</Vehicle>
+			<!-- the car of the swb vehicle catalog (sim_vehicle_spec): swb refuses a
+			     declared box or axles that are not the CARLA body's -->
+			<CatalogReference catalogName="vehicles" entryName="tesla_model3">
+				<ParameterAssignments>
+					<ParameterAssignment parameterRef="maxSpeed" value="7.0" />
+					<ParameterAssignment parameterRef="maxAcceleration" value="15.0" />
+					<ParameterAssignment parameterRef="maxDeceleration" value="15.0" />
+					<ParameterAssignment parameterRef="maxSteering" value="0.5" />
+				</ParameterAssignments>
+			</CatalogReference>
 			<ObjectController>
 				<Controller name="Autoware">
 					<Properties>

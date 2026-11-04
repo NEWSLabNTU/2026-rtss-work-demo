@@ -17,7 +17,7 @@ submodule autoware_carla_bridge (acb).
 | `../../third-party/safety-island/src/zephyr_entry/snippets/island-booth` | the booth image's snippet: `CONFIG_ISLAND_LED=y`, `CONFIG_ISLAND_BUTTONS=y` (`just island::board-build-booth`) | C5, C6 |
 | `../../third-party/safety-island/tools/board/board_buttons.py` | SW1/SW2 over SWD: the on-site check (`just island::board-buttons`), injection, and the act's button bridge (`RB_TRIGGER=board`) | C6 |
 | `../../tools/eval/run-board.sh --sim carla` | one act on the board with CARLA, the scenario side and the ego instead of the L3 container | C3 |
-| `ego-overlay.bash` | what CSB's `just ego-av` sources between Autoware and acb (`EGO_OVERLAY`): the island's overlay and the patched librclcpp | C1 |
+| `ego-overlay.bash` | what CSB's `just ego-av` sources between Autoware and acb (`overlay:=`): the island's overlay and the patched librclcpp | C1 |
 | `island_standin.py` | the island's two always-on outputs, for a run with no island | C1 |
 | `play_launch.yaml` | the ego's play_launch runtime config: startup pacing, a wedged composable reloaded | C1 |
 | `../host_ws/src/tier4_system_launch/config/diagnostics/autoware-carla-l3.yaml` | the merged diagnostic graph: acb's `autoware-carla.yaml` + phase9-C8's timeouts | C1 |
@@ -39,10 +39,21 @@ The ego (Autoware 1.5.0 + acb_bridge + acb_agent, CSB's `just ego-av`, i.e.
   `ZENOH_RUNTIME="(net: (worker_threads: 8))"` and the patched librclcpp
   (traps below).
 
-The CSB knobs this uses (`csb:justfile` `ego-av`, all unset by default):
-`EGO_ROS_DOMAIN_ID`, `EGO_RMW_IMPLEMENTATION`, `EGO_OVERLAY`,
-`EGO_LAUNCH_ARGS`, `EGO_PLAY_LAUNCH_ARGS`, `EGO_CONTAINER_MODE`; `just
-scenario`'s readiness check reads the first three, so it finds the ego.
+What this sets on CSB (`csb:justfile` `ego-av`, `scenario`): two host
+settings in the environment, `EGO_ROS_DOMAIN_ID` and
+`EGO_RMW_IMPLEMENTATION` (`just scenario`'s readiness check reads both, so
+it finds the ego), and the rest as recipe arguments: `carla-server` passes
+run.sh `map:=Town01 render:=offscreen`, `carla-ego` passes ego-av
+`overlay:=`, `container_mode:=observable`, `play_launch_args:="-c
+demo/carla/play_launch.yaml"` and the two launch arguments above, and
+`carla-scenario` passes `output_directory:=$OUTPUT_DIR`. CSB since 7696e57
+(the swb rename) refuses the old variables by name (`MAP_NAME`,
+`EGO_OVERLAY`, `EGO_LAUNCH_ARGS`, `EGO_PLAY_LAUNCH_ARGS`,
+`EGO_CONTAINER_MODE`, `LAUNCH_RVIZ`, `OUTPUT_DIR`, `CARLA_RENDER`).
+`just scenario` now brings up what is missing (its `scripts/carla_up.sh`)
+and reuses the stacks these recipes started; it keeps the ego only while
+the ego's `map_path:=` is the scenario's map, which ego-av's default
+(`$CARLA_MAPS/Town01`) is for the Town01 scenarios.
 
 The scenario side (csb bridge, agent relay, SSv2) stays on Cyclone domain 9;
 it reaches the ego only through the agent relay (TCP 5560).
@@ -64,15 +75,16 @@ just carla-sim         # 3. csb bridge + agent relay (Cyclone domain 9, web 8084
 just carla-ego         # 4. the ego; wait for "Startup complete ... composable 125/125"
 just carla-takeover    # 5. availability_gate, odd_monitor, takeover_hmi, hazard_relay, graph_watcher
 just carla-standin     # 6. ONLY with no island attached (below)
-just carla-scenario $CSB_DIR/src/csb_examples/scenarios/basic/town01_ego_drive.xosc
+just carla-scenario $CSB_DIR/src/swb_examples/scenarios/basic/town01_ego_drive.xosc
                        # 7. one scenario; junit in $OUTPUT_DIR/scenario_test_runner/result.junit.xml
 just l3-nodes          # the domain-10 graph (no mrm_handler / mrm_*_stop_operator)
 ```
 
 Stop in reverse order (Ctrl-C each); CARLA last. Under zenoh, bound any
 `ros2 topic hz` with `timeout -s INT -k 5 <secs>`: it ignores SIGTERM. `carla-ego` refuses to start
-without the router. Extra launch arguments for the ego go in
-`CARLA_EGO_ARGS="name:=value ..."`.
+without the router. Extra arguments for the ego go in
+`CARLA_EGO_ARGS="name:=value ..."` (ego-av's or the launch file's; last, so
+they win, e.g. `container_mode:=isolated`).
 
 ### Traps found bringing it up (2026-10-14)
 
@@ -120,6 +132,28 @@ without the router. Extra launch arguments for the ego go in
    link from `/autoware/map` and keeps the vector map's; the unit stays
    defined, visible in the graph dump. The mechanism (a startup race or a
    dropped large message under rmw_zenoh) was not established.
+
+### Traps found moving to swb 279a7b5 (2026-11-04)
+
+21. **swb refuses the old variables.** `carla-server` died at once on
+    `CARLA_RENDER is no longer read; pass render:=offscreen|window
+    instead`, so CARLA never served 2000 and run-board timed out at 360 s.
+    The recipes pass arguments now (C1 above).
+22. **The graph's system.yaml moved.** swb's acb refactor (acb 2e278f6) took
+    `config/system/diagnostics/` out of acb_launch into
+    `autoware_sim_profile` (same files). The old
+    `$(find-pkg-share acb_launch)/.../system.yaml` made the aggregator
+    die at start (`FileNotFound`), and the ego still said "Startup complete"
+    (nodes 62/63). `autoware-carla-l3.yaml` names `autoware_sim_profile`.
+23. **swb checks the declared car against the CARLA body.** An inline
+    `<Vehicle>` (4.5 x 2.1 m box, 0.6 m wheels) got `Spawn 'ego' ... is not
+    the car SSv2 declared ... more than 0.02 m off`, and the scenario
+    ended at once with a SemanticError. The three scenarios use the catalog
+    car (`CatalogReference vehicles/tesla_model3`, sim_vehicle_spec), with
+    maxSpeed 7.0 assigned as before.
+24. **swb's stacks log under `$CSB_DIR/play_log`** (bridge/, ego/,
+    scenario/), not in the run directory; `csb.log` and `autoware.log`
+    have only the play_launch console.
 
 ## C2: a driver's takeover in acb (`allow_manual`)
 
