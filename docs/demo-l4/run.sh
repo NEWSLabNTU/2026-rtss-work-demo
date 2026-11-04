@@ -30,7 +30,7 @@
 #   RUN C  stage2-rungBudget  the same file with B1's compliance deadline at
 #                             the 10 s of its MRM-request rung instead of the
 #                             3 s of its restrict rung -- both section 3.1's,
-#                             from one table row. `ladder-rung-budget`, exit 1.
+#                             from one table row. `degradation-level-time`, exit 1.
 #
 # No build is needed. `check` reads the launch file and its contract sidecar.
 CHECK=${CHECK:-play_launch}

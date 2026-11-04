@@ -86,7 +86,7 @@ hazards:
       the HPC stops producing its 100 Hz heartbeat, so nothing outside the
       island is still planning or deciding; the island has to reach its own
       command before the silence becomes a hazardous event
-    guards: [/si/in/heartbeat]
+    monitors: [/si/in/heartbeat]
     on: omission
     ftti: 70ms
     reaction: island.mrm_command

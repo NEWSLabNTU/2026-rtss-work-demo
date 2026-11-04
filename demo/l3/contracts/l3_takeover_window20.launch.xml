@@ -2,7 +2,7 @@
 <!-- VARIANT of l3_takeover.launch.xml: the takeover window is 20 s. The
      image runs it (takeover_request_timeout below) and the contract says it
      (one line in l3_takeover_window20.contract.yaml); nothing else differs.
-     Expected: ladder-rung-budget on the comfortable-stop rung, exit 1.
+     Expected: degradation-level-time on the comfortable-stop rung, exit 1.
 
      The takeover scenario of phase 8 (docs/roadmap/phase-8-rtss-work-demo.md,
      D6), as a launch tree the contract checker can read.

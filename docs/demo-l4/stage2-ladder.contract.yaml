@@ -294,7 +294,7 @@ hazards:
       the vehicle is being driven in a domain the island has measured as
       unsatisfiable and nothing on the HPC side is answering the demand to
       leave it
-    guards: [/si/in/odd_status]
+    monitors: [/si/in/odd_status]
     on: omission
     ftti: 10s
     enters: ads_active

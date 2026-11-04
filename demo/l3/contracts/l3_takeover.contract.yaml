@@ -123,7 +123,7 @@ hazards:
       the vehicle leaves its operating domain (speed bound or weather) while
       the ADS drives; the driver must take over within the takeover window
       or the vehicle must be stopped in lane
-    guards: [/system/operation_mode/availability]
+    monitors: [/system/operation_mode/availability]
     on: reported
     when: { field: autonomous, equals: false }
     # The ODD speed bound, once: both hazards read it through the anchor,
@@ -136,7 +136,7 @@ hazards:
     description: >-
       the HPC stops; the availability stream goes silent and only the island
       is left to stop the vehicle
-    guards: [/system/operation_mode/availability]
+    monitors: [/system/operation_mode/availability]
     on: omission
     entry_speed: *odd_speed_bound
     ftti: 10s
@@ -341,8 +341,8 @@ nodes:
           # (`call: async`, send-and-poll), so without a supervised effect
           # the rung is `call-unbounded`.
           settle:
-            decel: min_acceleration
-            jerk: min_jerk
+            decel: $(param min_acceleration) m/s^2
+            jerk: $(param min_jerk) m/s^3
             response:
               duration: 943ms
               source: { measured: { max: 785.43ms, n: 3, margin: 0.2 } }
@@ -382,8 +382,8 @@ nodes:
           # `call-unbounded-floor` (the emergency_stop operate call has no
           # timeout and needs none: its effect is checked).
           settle:
-            decel: target_acceleration
-            jerk: target_jerk
+            decel: $(param target_acceleration) m/s^2
+            jerk: $(param target_jerk) m/s^3
             response:
               duration: 319ms
               source: { measured: { max: 265.34ms, n: 16, margin: 0.2 } }
