@@ -28,10 +28,18 @@
 # peer sessions; C1's first start hung one composable (iv_msgs) in its
 # constructor for 7 min without it. It made the hang rarer, not impossible:
 # demo/carla/play_launch.yaml paces the start and reloads a wedged composable.
-# EGO_CONTAINER_MODE observable (CSB's default is isolated): every process is
+# container_mode:=observable (CSB's default is isolated): every process is
 # a zenoh peer and peers mesh, so one process per container (~80) instead of
 # one per composable (~200); in isolated mode 2 of 5 starts failed (a
 # subscription that never received; a drive that did not arrive).
+#
+# scenario-world-bridge (since 7696e57, the swb rename) takes project settings
+# as recipe arguments, name:=value, and refuses the old variables by name
+# (MAP_NAME, EGO_OVERLAY, EGO_LAUNCH_ARGS, EGO_PLAY_LAUNCH_ARGS,
+# EGO_CONTAINER_MODE, LAUNCH_RVIZ, OUTPUT_DIR; CARLA_RENDER in run.sh). Only
+# host settings stay in the environment: CARLA_PORT, EGO_ROS_DOMAIN_ID,
+# EGO_RMW_IMPLEMENTATION. CARLA_EGO_ARGS and OUTPUT_DIR below are this
+# repo's knobs, turned into arguments here and never handed to swb.
 
 # scenario-world-bridge checkout (formerly carla-scenario-bridge); default: a sibling of this repo.
 CSB_DIR := env("CSB_DIR", parent_directory(justfile_directory()) / "scenario-world-bridge")
@@ -43,26 +51,20 @@ _carla-env cmd:
     #!/usr/bin/env bash
     [ -f {{L3_HOST_WS}}/install/setup.bash ] || { echo "no host overlay -- run: just l3-host-ws"; exit 1; }
     [ -f "{{CSB_DIR}}/justfile" ] || { echo "no scenario-world-bridge at {{CSB_DIR}} (set CSB_DIR)"; exit 1; }
-    ws="$PWD/{{L3_HOST_WS}}/install"
     exec env -i HOME="$HOME" USER="$USER" TERM=dumb \
         PATH=/usr/local/bin:/usr/bin:/bin:$HOME/.cargo/bin:$HOME/.local/bin \
-        CARLA_PORT="${CARLA_PORT:-2000}" MAP_NAME="${MAP_NAME:-Town01}" \
+        CARLA_PORT="${CARLA_PORT:-2000}" \
         EGO_ROS_DOMAIN_ID=10 EGO_RMW_IMPLEMENTATION=rmw_zenoh_cpp \
-        EGO_OVERLAY="$PWD/demo/carla/ego-overlay.bash" \
-        EGO_LAUNCH_ARGS="operation_mode_availability_topic:=/system/operation_mode/availability_raw l3_diagnostic_graph_path:=$ws/{{CARLA_GRAPH}} ${CARLA_EGO_ARGS:-}" \
-        LAUNCH_RVIZ="${LAUNCH_RVIZ:-false}" OUTPUT_DIR="${OUTPUT_DIR:-/tmp}" \
         SAI_ACT_TRIGGER="${SAI_ACT_TRIGGER:-true}" \
         ZENOH_RUNTIME="(net: (worker_threads: 8))" \
-        EGO_PLAY_LAUNCH_ARGS="-c $PWD/demo/carla/play_launch.yaml" \
-        EGO_CONTAINER_MODE="${EGO_CONTAINER_MODE:-observable}" \
         bash -c '{{cmd}}'
 
 # CARLA 0.9.16 offscreen on the NVIDIA card, Town01 at boot (blocks). C1
 carla-server:
     #!/usr/bin/env bash
     if ss -ltn | awk '{print $4}' | grep -qE "[:.]${CARLA_PORT:-2000}$"; then echo "carla-server: ${CARLA_PORT:-2000} is already listening"; exit 1; fi
-    exec env -u DISPLAY CARLA_DIR="{{CARLA_DIR}}" CARLA_RENDER=offscreen \
-        "{{CSB_DIR}}/src/autoware_carla_bridge/third_party/carla/run.sh"
+    exec env -u DISPLAY CARLA_DIR="{{CARLA_DIR}}" \
+        "{{CSB_DIR}}/src/autoware_carla_bridge/third_party/carla/run.sh" map:=Town01 render:=offscreen
 
 # csb's simulation side: bridge + agent relay, Cyclone domain 9 (blocks). C1
 carla-sim:
@@ -74,15 +76,23 @@ carla-ego:
     if ! (exec 3<>/dev/tcp/127.0.0.1/7447) 2>/dev/null; then
         echo "carla-ego: nothing listens on 127.0.0.1:7447 -- start the router first (just l3-router)" >&2; exit 1
     fi
-    exec just _carla-env 'echo "carla-ego: $EGO_RMW_IMPLEMENTATION, domain $EGO_ROS_DOMAIN_ID, overlay $EGO_OVERLAY"; echo "carla-ego: launch args $EGO_LAUNCH_ARGS"; exec just -f "{{CSB_DIR}}/justfile" ego-av'
+    # swb's ego-av arguments: its own (overlay:=, container_mode:=, play_launch_args:=),
+    # then acb_launch carla_simulator.launch.xml's; CARLA_EGO_ARGS last, so they win
+    ws="$PWD/{{L3_HOST_WS}}/install"
+    args="overlay:=$PWD/demo/carla/ego-overlay.bash container_mode:=observable"
+    args+=" operation_mode_availability_topic:=/system/operation_mode/availability_raw"
+    args+=" l3_diagnostic_graph_path:=$ws/{{CARLA_GRAPH}} ${CARLA_EGO_ARGS:-}"
+    exec just _carla-env "echo \"carla-ego: \$EGO_RMW_IMPLEMENTATION, domain \$EGO_ROS_DOMAIN_ID\"; echo \"carla-ego: args $args\"; exec just -f \"{{CSB_DIR}}/justfile\" ego-av play_launch_args:=\"-c $PWD/demo/carla/play_launch.yaml\" $args"
 
 # takeover_demo beside the CARLA ego: gate, odd_monitor, HMI, hazard relay (blocks). C1
 carla-takeover *args="":
     just _l3-host 'exec bash demo/l3/container/bin/l3-takeover driver_button:=false {{args}}'
 
-# One SSv2 scenario against the zenoh ego (csb `just scenario`; junit in $OUTPUT_DIR). C1
+# One SSv2 scenario against the zenoh ego (swb `just scenario`; junit in $OUTPUT_DIR, default /tmp). C1
 carla-scenario xosc:
-    just _carla-env 'exec just -f "{{CSB_DIR}}/justfile" scenario "$(realpath "{{xosc}}")"'
+    #!/usr/bin/env bash
+    x="$(realpath "{{xosc}}")"; out="${OUTPUT_DIR:-/tmp}"
+    exec just _carla-env "exec just -f \"{{CSB_DIR}}/justfile\" scenario \"$x\" output_directory:=\"$out\""
 
 # The island's two always-on outputs (mrm_state NORMAL, emergency control_cmd) for a run with NO island (blocks). C1
 carla-standin:

@@ -1,7 +1,10 @@
 # CARLA demo (docs/design/carla-island-demo.md, unit C1): the diagnostic graph
 # of the CARLA ego. acb's acb_launch/config/system/diagnostics/autoware-carla.yaml
 # (acb c3aa6d8; node names corrected for Autoware 1.5.0 + CARLA, its own
-# system.yaml, 3.0 s timeouts on the localization units and the MRM delegate)
+# system.yaml, 3.0 s timeouts on the localization units and the MRM delegate),
+# since swb's acb refactor (acb 2e278f6, "acb is the profile plus acb_bridge")
+# autoware_sim_profile/config/system/diagnostics/autoware-sim.yaml, the same
+# graph with system.yaml in autoware_sim_profile (unchanged otherwise)
 # merged with this overlay's phase9-C8 timeouts (autoware-l3.yaml):
 #   * control.yaml is this directory's (timeout 1.5 on lane_departure and
 #     control_state) instead of autoware_launch's;
@@ -27,7 +30,7 @@
 files:
   - { path: $(dirname)/control.yaml }
   - { path: $(find-pkg-share autoware_launch)/config/system/diagnostics/perception.yaml }
-  - { path: $(find-pkg-share acb_launch)/config/system/diagnostics/system.yaml }
+  - { path: $(find-pkg-share autoware_sim_profile)/config/system/diagnostics/system.yaml }
   - { path: $(find-pkg-share autoware_launch)/config/system/diagnostics/vehicle.yaml }
 
 # Define operation modes and diagnostic units with CARLA-appropriate timeouts
