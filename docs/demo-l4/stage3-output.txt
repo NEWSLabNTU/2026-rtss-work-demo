@@ -4,7 +4,7 @@ Parsing launch file: /home/aeon/repos/simple-autoware-safety-island/docs/demo-l4
 Parsed: 1 scopes, 38 nodes, 0 containers, 0 composable nodes
 2026-09-24T12:49:59.564422Z  INFO Loaded 1 manifest(s) [0 overlay, 1 provider] (0 scopes without manifests, 0 errors, 0 warnings)
 Scheduling platform file [explicit]: /home/aeon/repos/simple-autoware-safety-island/docs/demo-l4/stage3-partitions.system.posix.yaml
-Scheduling (posix, mapper=chain_aware): 38 tier(s)
+Scheduling (posix, priority_assignment=chain_aware): 38 tier(s)
   tier /i16_vehicle_interface prio=80   sched_class=SCHED_FIFO core=-    members=1
       /i16_vehicle_interface
   tier /i1_control_command_gate prio=80   sched_class=SCHED_FIFO core=-    members=1
@@ -138,7 +138,7 @@ Parsing launch file: /home/aeon/repos/simple-autoware-safety-island/docs/demo-l4
 Parsed: 1 scopes, 11 nodes, 0 containers, 0 composable nodes
 2026-09-24T12:49:59.594979Z  INFO Loaded 1 manifest(s) [0 overlay, 1 provider] (0 scopes without manifests, 0 errors, 2 warnings)
 Scheduling platform file [explicit]: /home/aeon/repos/simple-autoware-safety-island/docs/demo-l4/stage3-derived.system.posix.yaml
-Scheduling (posix, mapper=chain_aware): 11 tier(s)
+Scheduling (posix, priority_assignment=chain_aware): 11 tier(s)
   tier /i16_vehicle_interface prio=80   sched_class=SCHED_FIFO core=-    members=1
       /i16_vehicle_interface
   tier /i1_control_command_gate prio=79   sched_class=SCHED_FIFO core=-    members=1
@@ -184,7 +184,7 @@ contract[scope 0, stage3-derived.launch.xml]: provider(/home/aeon/repos/simple-a
   info[derivable-rate]: topic '/si/internal/nominal_cmd' declares rate_hz 50, which the graph already derives from the timers that drive it. The declaration is redundant and can be deleted
   info[derivable-min-rate]: publisher '/i10_mpc_lateral_controller/nominal_cmd' promises min_rate_hz 50, which the graph already derives for '/si/internal/nominal_cmd' from the timers that drive it. The declaration is redundant and can be deleted
   info[derivable-min-rate]: publisher '/i13_pure_pursuit/fallback_cmd' promises min_rate_hz 50, which the graph already derives for '/si/internal/fallback_cmd' from the timers that drive it. The declaration is redundant and can be deleted
-  info[fault-reaction-budget]: hazard 'hpc_loss': detection 30.00ms (/n2_hpc_supervisor/heartbeat detects within 30.00ms) + reaction 40.00ms (reaction route /n2_hpc_supervisor/declare_hpc_lost → /n3_state_machine/escalate → /i1_control_command_gate/select_mrm_source → /i16_vehicle_interface/transmit = 40.00ms) = 70.00ms fits the fault-tolerant time interval 70.00ms with 0.00ms of slack
+  info[fault-reaction-time]: hazard 'hpc_loss': detection 30.00ms (/n2_hpc_supervisor/heartbeat detects within 30.00ms) + reaction 40.00ms (reaction route /n2_hpc_supervisor/declare_hpc_lost → /n3_state_machine/escalate → /i1_control_command_gate/select_mrm_source → /i16_vehicle_interface/transmit = 40.00ms) = 70.00ms fits the fault-tolerant time interval 70.00ms with 0.00ms of slack
   warning[reaction-unbudgeted]: hazard 'hpc_loss': the reaction reaches /si/out/actuator_cmd but no path there declares a `safe_state` with a settle time — the plant's share of the reaction is unknown, so the FTTI check runs on INCOMPLETE EVIDENCE
   warning[reaction-unguarded]: hazard 'hpc_loss' reaction 'island.mrm_command' ends at /si/out/actuator_cmd and no subscriber there declares an `on_violation` — a stalled reaction would go unnoticed. Guard it with a second hazard whose guard is this output
 
