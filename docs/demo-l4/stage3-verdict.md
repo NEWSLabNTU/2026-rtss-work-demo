@@ -126,7 +126,7 @@ FQN                          CLASS       PRIO  CORE  PROVENANCE
 Run B also reproduces stage 1's budget line unchanged, from a different file:
 
 ```
-  info[fault-reaction-budget]: hazard 'hpc_loss': detection 30.00ms (/n2_hpc_supervisor/heartbeat detects within 30.00ms) + reaction 40.00ms (reaction route /n2_hpc_supervisor/declare_hpc_lost → /n3_state_machine/escalate → /i1_control_command_gate/select_mrm_source → /i16_vehicle_interface/transmit = 40.00ms) = 70.00ms fits the fault-tolerant time interval 70.00ms with 0.00ms of slack
+  info[fault-reaction-time]: hazard 'hpc_loss': detection 30.00ms (/n2_hpc_supervisor/heartbeat detects within 30.00ms) + reaction 40.00ms (reaction route /n2_hpc_supervisor/declare_hpc_lost → /n3_state_machine/escalate → /i1_control_command_gate/select_mrm_source → /i16_vehicle_interface/transmit = 40.00ms) = 70.00ms fits the fault-tolerant time interval 70.00ms with 0.00ms of slack
 ```
 
 (unicode arrow in the tool's output, left as printed).
