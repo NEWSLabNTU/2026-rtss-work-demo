@@ -303,7 +303,7 @@ nano_ros_add_node(mrm_emergency_stop_operator
   ...
 </launch>
       ```]
-      `system.toml` adds what ROS has no word for — domain, RMW, components, tiers:
+      `system.toml` adds what ROS has no word for — domain, RMW, components, tasks:
       #code(size: 9.5pt)[```
 play_launch resolve safety_island.launch.xml
   --system system.toml -o system_model.yaml
