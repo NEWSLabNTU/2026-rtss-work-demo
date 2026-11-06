@@ -87,12 +87,56 @@ FLOOR_ROUTE_DUE_MS = {3: FLOOR_DUE_MS, 4: FLOOR_RESPONSE_DUE_MS}
 FLOOR_ROUTES = (3, 4)
 
 
+# play_launch 0.26.0 (rlm v0.3.9): the settle-derived line names the level
+# "degradation level 'x'" and prints the extension's derivation below it,
+# one `name = value unit` line each, ended by an indented `at <key>` line:
+#   info[settle-derived]: c.yaml:742: hazard 'h', degradation level 'x': settle = ...
+#   entry_speed = 8.33 m/s   (8.33 m/s)
+#   decel = 2.5 m/s^2   (target_acceleration)
+#   ...
+#       at nodes.<node>.paths.<path>.safe_state.settle
+_SETTLE_HEAD = re.compile(r"^.*hazard '(\w+)', degradation level '(\w+)': settle = [0-9.]+\s*ms derived by .*$", re.M)
+
+
+def _settle_blocks(explain):
+    """(hazard, level) -> (derivation lines, node) of each new-form settle-derived line."""
+    out = {}
+    for m in _SETTLE_HEAD.finditer(explain):
+        lines, node = [], None
+        for line in explain[m.end():].splitlines()[1:]:
+            at = re.match(r"^\s+at nodes\.([^.]+)\.", line)
+            if at:
+                node = "/" + at.group(1)
+                break
+            if line.startswith("  info[") or line.startswith("  warning[") or line.startswith("-- "):
+                break
+            lines.append(line)
+        out[(m.group(1), m.group(2))] = (lines, node)
+    return out
+
+
+def _block_value(lines, name):
+    for line in lines:
+        v = re.match(rf"^{name} = (-?[0-9.]+)", line)
+        if v:
+            return float(v.group(1))
+    return None
+
+
 def settle_profiles(explain):
-    """(hazard, rung) -> (a, j, v0) from the checker's settle-derived lines."""
+    """(hazard, rung) -> (a, j, v0) from the checker's settle-derived lines.
+
+    Both forms: the old one-line "rung 'x': settle from ...'s braking
+    profile, a = |..| = A m/s^2, j = |..| = J m/s^3, v0 = entry_speed V m/s"
+    and the extension's derivation block (play_launch 0.26.0 on)."""
     out = {}
     for m in re.finditer(r"hazard '(\w+)', rung '(\w+)': settle from .*?a = \|\w+\| = ([0-9.]+) m/s\^2, "
                          r"j = \|\w+\| = ([0-9.]+) m/s\^3, v0 = entry_speed ([0-9.]+) m/s", explain):
         out[(m.group(1), m.group(2))] = (float(m.group(3)), float(m.group(4)), float(m.group(5)))
+    for key, (lines, _node) in _settle_blocks(explain).items():
+        a, j, v0 = (_block_value(lines, n) for n in ("decel", "jerk", "entry_speed"))
+        if None not in (a, j, v0):
+            out[key] = (abs(a), abs(j), v0)
     return out
 
 
@@ -108,11 +152,15 @@ def settle_responses(explain, contract=None):
     Absent when neither states one."""
     out = {}
     c = None if contract is not False else {}
+    found = []  # (key, node, response ms or None)
     for m in re.finditer(r"^.*hazard '(\w+)', rung '(\w+)': settle from (\S+)'s braking profile.*$", explain, re.M):
-        key, line = (m.group(1), m.group(2)), m.group(0)
-        r = re.search(r"response\D{0,24}?([0-9.]+)\s*ms", line)
-        if r:
-            out[key] = float(r.group(1))
+        r = re.search(r"response\D{0,24}?([0-9.]+)\s*ms", m.group(0))
+        found.append(((m.group(1), m.group(2)), m.group(3), r and float(r.group(1))))
+    for key, (lines, node) in _settle_blocks(explain).items():
+        found.append((key, node or "", _block_value(lines, "response")))
+    for key, node_name, r in found:
+        if r is not None:
+            out[key] = r
             continue
         if c is None:
             try:
@@ -120,7 +168,7 @@ def settle_responses(explain, contract=None):
                     c = yaml.load(f, Loader=tl.YamlLoader) or {}
             except OSError:
                 c = {}
-        node = ((c.get("nodes") or {}).get(m.group(3).strip("/")) or {})
+        node = ((c.get("nodes") or {}).get(node_name.strip("/")) or {})
         for path in (node.get("paths") or {}).values():
             st = ((path or {}).get("safe_state") or {}).get("settle")
             if isinstance(st, dict) and st.get("response") is not None:
@@ -1190,6 +1238,15 @@ def selftest_rows(check):
                             "from /mrm_emergency_stop_operator's braking profile, a = 2.5, response 250ms, "
                             "v0 = entry_speed 8.33 m/s: t = 4165.33ms", contract=False)
     check(f"settle_responses from the settle-derived line {resp}", resp == {("hpc_loss", "emergency_stop"): 250.0})
+    new_form = ("  info[settle-derived]: c.yaml:742: hazard 'hpc_loss', degradation level 'emergency_stop': "
+                "settle = 4484.33ms derived by vehicle.braking 1.1.0 (sha256 5441e622d5c4)\n"
+                "entry_speed = 8.33 m/s   (8.33 m/s)\ndecel = 2.5 m/s^2   (target_acceleration)\n"
+                "jerk = 1.5 m/s^3   (target_jerk)\nresponse = 319 ms   (319ms)\n"
+                "    at nodes.mrm_emergency_stop_operator.paths.on_timer.safe_state.settle\n")
+    resp = settle_responses(new_form, contract=False)
+    prof = settle_profiles(new_form)
+    check(f"settle-derived, the extension's block (play_launch 0.26.0): response {resp}, profile {prof}",
+          resp == {("hpc_loss", "emergency_stop"): 319.0} and prof == {("hpc_loss", "emergency_stop"): (2.5, 1.5, 8.33)})
     # The host dwell's slack is the link the run declared, not the contract's now.
     b = dict(base, act="b", observed=dict(dwell=10000.5, dwell_host=9925.0),
              declared=dict(takeover_request=dict(window_end=10081.0)), dwell_link=(81.0, True))

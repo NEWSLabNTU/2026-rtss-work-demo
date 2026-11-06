@@ -256,9 +256,9 @@ def selftest(check):
                     "  spins=10; longest feed-to-feed gap 34.100 ms (ended at uptime 1 ms)\n")
         got = supervisor(d)
         check(f"supervisor: the record in one line: {got}",
-              got == "; supervisor latched (route deadline), SWT0 fires 1, spin gap max 34.100 ms")
+              got == "; supervisor latched (route deadline), SWT0 fires 1, SWT0 feed gap max 34.100 of 300 ms")
         with open(os.path.join(d, "supervisor.txt"), "a") as f:
-            f.write("  priority plan: transport [4, 4], pool.app [5, 14], tier 5, reaction 3\n"
+            f.write("  priority plan: transport [4, 4], pool.app [5, 14], sched task 5, reaction 3\n"
                     "  priorities at the first spin: spin thread 5, reaction thread 3; zpico_read 4\n"
                     "  priorities: AGREE with the plan\n")
         got = supervisor(d)
@@ -326,8 +326,13 @@ def supervisor(d):
     s = f"; supervisor {'latched (' + m.group(1) + ')' if m else 'not driven'}"
     if swt:
         s += f", SWT0 fires {swt.group(1)}"
+    # The feed waits until every executor level has checked in (nano-ros
+    # phase-509 P7), so this gap follows the slowest level's period (a 10 Hz
+    # level: up to 100 ms), not one thread's spin; it must stay under SWT0's
+    # timeout. The per-level spin gaps are in supervisor.txt.
+    tmo = re.search(r"SWT0 running, timeout (\d+) ms", t)
     if gap:
-        s += f", spin gap max {gap.group(1)} ms"
+        s += f", SWT0 feed gap max {gap.group(1)}" + (f" of {tmo.group(1)} ms" if tmo else " ms")
     # the late notice: route 1 expiries the executor's cells read as answered
     late = re.search(r"expiries answered by then=(\d+)", t)
     if late and late.group(1) != "0":
