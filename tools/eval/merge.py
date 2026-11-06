@@ -116,6 +116,18 @@ def host_first(ev, marker, pred, after=None):
     return None
 
 
+def drop_start(ev, t_inj):
+    """The first probe sample of the availability=false run in force at t_inj."""
+    start = None
+    for e in ev:
+        if e["source"] != "probe" or e.get("marker") != "availability":
+            continue
+        if e["t_mono_ns"] > t_inj:
+            break
+        start = (start or e["t_mono_ns"]) if e["value"]["autonomous"] is False else None
+    return start if start is not None else t_inj
+
+
 def align(mk, ev):
     injects = [e for e in ev if e["source"] == "scenario" and e["kind"] == "inject"]
     kinds = {e["marker"] for e in injects}
@@ -123,6 +135,11 @@ def align(mk, ev):
     res = dict(anchor1=None, anchor2=None)
     if "odd_exit" in kinds:
         t_inj = next(e["t_mono_ns"] for e in injects if e["marker"] == "odd_exit")
+        # the availability drop the island reacted to can come before the
+        # exit (dma-b1: Autoware's availability_raw went false 488.8 ms
+        # early, run_summary reads INVALID); search from the start of the
+        # false run in force at the exit, or the anchors pair the wrong samples
+        t_inj = drop_start(ev, t_inj)
         host = host_first(ev, "takeover_request_state", lambda v: v == "OPERATING", after=t_inj)
         isl = best_onset(mk, ev, onsets(mk, TOR, lambda a: a == OPERATING), host) if host else None
         if isl is not None and host:
@@ -227,6 +244,21 @@ def selftest(check):
           got - off == 5 * ms)
     check(f"merge: the refined offset {(pairs[0] - off) / ms:+.2f} ms (want +3, not the handler's -225)",
           pairs and pairs[0] - off == 3 * ms)
+
+    # dma-b1: availability false 489 ms before the ODD exit
+    ev2 = [dict(source="probe", marker="availability", t_mono_ns=1000 * ms + off, value=dict(autonomous=True)),
+           dict(source="probe", marker="availability", t_mono_ns=1511 * ms + off, value=dict(autonomous=False)),
+           dict(source="probe", marker="takeover_request_state", t_mono_ns=1571 * ms + off, value="OPERATING"),
+           dict(source="probe", marker="availability", t_mono_ns=1611 * ms + off, value=dict(autonomous=False)),
+           dict(source="scenario", kind="inject", marker="odd_exit", t_mono_ns=2000 * ms + off),
+           dict(source="probe", marker="availability", t_mono_ns=2011 * ms + off, value=dict(autonomous=False))]
+    mk2 = [dict(name=TAKE_AV, arg=1, t_ns=1000 * ms), dict(name=TAKE_AV, arg=0, t_ns=1508 * ms),
+           dict(name=TOR, arg=OPERATING, t_ns=1567 * ms)]
+    got, res, _ = align(mk2, ev2)
+    check(f"merge: an availability drop before the ODD exit anchors on its own samples "
+          f"(offset {(got - off) / ms if got is not None else None} ms, want +4; anchor 2 "
+          f"{res['anchor2'] and (res['anchor2']['offset_ns'] - off) / ms} ms, want +3)",
+          got is not None and got - off == 4 * ms and res["anchor2"]["offset_ns"] - off == 3 * ms)
 
 
 def main():
