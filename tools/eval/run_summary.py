@@ -33,6 +33,13 @@ place of PASS/FAIL: its wall-time and sim-time terms are not comparable
 reads FAIL: the act passes only when the island's verdict and the world's
 agree (design 2.3).
 
+An ODD-exit act (a, b) whose gate published availability.autonomous=false
+before the ODD exit reached it reads `INVALID (availability dropped <ms> ms
+before the ODD exit: Autoware's availability_raw went false first; ...)`:
+the island reacted to Autoware's own drop, so the act measures no ODD-exit
+reaction and its rows (anchored on the exit) are not comparable (dma-b1,
+host load 30: 488.8 ms early, the link row read 494.89 ms).
+
 CARLA demo C5 trace margin: the trace-check field adds `trace <used> of
 <buffer> B over <s> s` (the window after its trigger, from the check) and
 where scenario.py re-armed it: `re-armed <s> s before the ODD exit (go ->
@@ -131,6 +138,31 @@ def sim(d, meta, v):
     if v in ("PASS", "FAIL") and (r is None or r < rmin):
         v = f"INVALID (RTF {'-' if r is None else f'{r:.3f}'} < {rmin}; the scenario said {v})"
     return v, f"; sim carla, RTF {'-' if r is None else f'{r:.3f}'}, SSv2 junit {j}{trigger(d, meta)}"
+
+
+def early_drop(d, v):
+    """An ODD-exit act whose availability was already false at the exit."""
+    if not (v.startswith("PASS") or v.startswith("FAIL")):
+        return v
+    inj = [e for e in events(d, "inject") if e.get("marker") == "odd_exit"]
+    if not inj:
+        return v
+    t_inj = inj[0]["t_mono_ns"]
+    last = None
+    for line in (read(d, "gate.jsonl") or "").splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if e.get("kind") == "publish" and e.get("marker") == "availability" and e["t_mono_ns"] < t_inj:
+            if last is None or last["value"]["autonomous"] != e["value"]["autonomous"]:
+                last = e
+    if last is None or last["value"]["autonomous"] is not False:
+        return v
+    why = "Autoware's availability_raw went false first" if last["value"].get("raw_autonomous") is False \
+        else "the gate published false first"
+    return f"INVALID (availability dropped {(t_inj - last['t_mono_ns']) / 1e6:.1f} ms before the ODD exit: " \
+           f"{why}; the act said {v})"
 
 
 def trigger(d, meta=""):
@@ -264,6 +296,20 @@ def selftest(check):
         got = supervisor(d)
         check(f"supervisor: the derived priorities in the line: {got}",
               got.endswith(", priorities spin 5 / reaction 3 AGREE with the plan"))
+        with open(os.path.join(d, "scenario.jsonl"), "w") as f:
+            f.write(json.dumps(dict(kind="inject", marker="odd_exit", t_mono_ns=2_000_000_000)) + "\n")
+        with open(os.path.join(d, "gate.jsonl"), "w") as f:
+            for t, a in ((1_000_000_000, True), (1_511_200_000, False), (1_611_200_000, False)):
+                f.write(json.dumps(dict(kind="publish", marker="availability", t_mono_ns=t,
+                                        value=dict(autonomous=a, raw_autonomous=a))) + "\n")
+        got = early_drop(d, "FAIL (the act PASS; 1 table row FAIL: link)")
+        check(f"early: availability false before the ODD exit is INVALID: {got}",
+              got.startswith("INVALID (availability dropped 488.8 ms before the ODD exit: Autoware's"))
+        with open(os.path.join(d, "gate.jsonl"), "a") as f:
+            f.write(json.dumps(dict(kind="publish", marker="availability", t_mono_ns=1_900_000_000,
+                                    value=dict(autonomous=True, raw_autonomous=True))) + "\n")
+        check("early: availability true at the ODD exit keeps the verdict",
+              early_drop(d, "PASS") == "PASS")
 
 
 def table(d):
@@ -438,6 +484,7 @@ def main():
         return 0
     v, carla = sim(d, meta, verdict(d))
     v = budget(d, v)
+    v = early_drop(d, v)
     v, fl = floor(d, meta, v)
     print(f"SUMMARY {run}{act}:{fl} {v}; {load(meta)}; {table(d)}; {trace_check(d)}; {stored(d)}; "
           f"{serial(d)}; {heap(d)}{asserted(d)}{supervisor(d)}{carla}")
