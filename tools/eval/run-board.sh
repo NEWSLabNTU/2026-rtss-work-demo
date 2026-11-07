@@ -1077,7 +1077,9 @@ fi
 python3 tools/eval/merge.py "$out" "$dir" || echo "merge failed: the plot has host events only"
 python3 tools/eval/render.py "$dir" --table | tee "$dir/table.md"
 if [ -n "$void" ]; then
-    echo "VERDICT: VOID $void (the scenario's own verdict is not evidence without them)"
+    if [ -n "$world_down" ] && [ "$void" = "the world went down before the ego drove: $world_down" ]; then
+        echo "VERDICT: VOID $void (the act measured nothing of the island)"
+    else echo "VERDICT: VOID $void (the scenario's own verdict is not evidence without them)"; fi
     [ -f "$dir/scenario.jsonl" ] && python3 -c 'import json,sys
 for l in open(sys.argv[1]):
     e = json.loads(l)
