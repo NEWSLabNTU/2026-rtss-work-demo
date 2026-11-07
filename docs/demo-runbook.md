@@ -178,6 +178,12 @@ About 70-80 s per act on a warm host (validation: encore 71 s, a 79 s, b
 - Exit 0 PASS, 1 FAIL, 3 REFUSED (a preflight finding, one line naming it,
   before anything is flashed, or at the act), 4 VOID (the probe or the gate
   did not run through the act; the scenario's own verdict is not evidence).
+  With `--sim carla` a run is also VOID when its world went down before the
+  ego drove (CARLA exited, the scenario side's world server or bridge
+  exited, or the SSv2 scenario ended), named in the VOID reason, and REFUSED
+  when CARLA did not answer RPC at its start (`RB_CARLA_TIMEOUT`, 360 s per
+  start) even after one restart (`RB_CARLA_RESTARTS`, 1); see
+  demo/carla/README.md trap 25.
 - The preflight refuses above a 1-min load of 35 (`RB_LOAD_MAX`), after
   waiting up to 180 s (`RB_LOAD_WAIT`): an overloaded host makes Autoware
   withdraw availability and the island correctly escalates (phase9-C6).

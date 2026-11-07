@@ -66,7 +66,10 @@ MRM_OPERATING at standstill (the island never sees the standstill).
 SCENARIO_SIM=carla (CARLA demo unit C3, run-board.sh --sim carla): the world
 is CARLA's and an SSv2 scenario, started beside this act, poses, routes and
 engages the ego, so steps 1-3 are skipped and the act waits up to
-ENGAGE_SECS (300) for the ego to move. The act also reads /clock and writes
+ENGAGE_SECS (300) for the ego to move; when the file SCENARIO_WORLD_DOWN
+names appears meanwhile (run-board.sh's tools/eval/world_watch.py: CARLA,
+the scenario side or the SSv2 scenario gone), it ends at once, exit 5,
+`FATAL: the world went down before the ego drove: <why>`. The act also reads /clock and writes
 a `scenario` `rtf` event: simulated over wall seconds from the fault to the
 verdict (docs/design/carla-island-demo.md 4.2: the island's terms are wall
 time, the vehicle's sim time; an act below 0.95 is not judged), and holds
@@ -537,9 +540,16 @@ def run(act, log):
     if carla:
         engage = float(ENV("ENGAGE_SECS", "300"))
         say(f"== 1-3. CARLA: the SSv2 scenario poses, routes and engages the ego (up to {engage:.0f} s) ==")
-        if not spin_for(engage, lambda: (st["v"] or 0) > min_speed):
+        # run-board.sh's world watch (tools/eval/world_watch.py): CARLA, the
+        # scenario side or the SSv2 scenario gone ends the wait at once
+        down = ENV("SCENARIO_WORLD_DOWN", "")
+        if not spin_for(engage, lambda: (st["v"] or 0) > min_speed or bool(down and os.path.exists(down))):
             say(f"FATAL: the vehicle did not reach {min_speed} m/s (v={st['v']}, route {st['route']})")
             bye(2)
+        if (st["v"] or 0) <= min_speed:
+            why = open(down, errors="replace").read().strip()
+            say(f"FATAL: the world went down before the ego drove: {why} (v={st['v']}, route {st['route']})")
+            bye(5)
         cmd = ENV("SCENARIO_REARM", "")
         if cmd and not rearm_at_exit:
             rearm = held["r"] = Rearm(cmd, wait_go=False, buttons=board)

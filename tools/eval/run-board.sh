@@ -107,11 +107,17 @@
 #   4. wait for the island to join: a sample of /system/mrm/emergency_stop/status
 #      (the operator publishes it at 30 Hz from boot, Autoware or not)
 #   5. Autoware in the container (just l3-autoware), until play_launch says
-#      "Startup complete"; --sim carla: CARLA, the scenario side, the ego
-#      (its "Startup complete")
+#      "Startup complete"; --sim carla: CARLA until it answers RPC with its
+#      map loaded (demo/carla/carla_ready.py; one restart if it exits or does
+#      not answer, else REFUSED), the scenario side, the ego (its "Startup
+#      complete")
 #   6. the availability gate ($RB_GATE), the probe ($RB_PROBE)
 #  6b. --late-join only: reset the held island now, then step 4's wait
-#   7. the act ($RB_ACT, after RB_SETTLE s): tools/eval/scenario.py run
+#   7. the act ($RB_ACT, after RB_SETTLE s): tools/eval/scenario.py run;
+#      --sim carla: beside it the SSv2 scenario and the world watch
+#      (tools/eval/world_watch.py): CARLA, the scenario side's world server
+#      or bridge, or the SSv2 scenario gone before the ego drove ends the act
+#      at once and the run is VOID, the reason named (world_down.txt)
 #   8. the readout: tools/board/readout.py (board: pyocd over SWD;
 #      qemu: the QEMU monitor) -> island.trace, wrapped; in the same halt the
 #      nano-ros violation record -> violations.txt (phase9-W4)
@@ -164,8 +170,10 @@
 # and `pyocd list` took longer under other jobs' I/O, island issue #6),
 # RB_VENV (the board tooling's venv, default the island's .venv-board, made
 # by `just island::board-venv`: used when <venv>/bin/pyocd exists).
-# --sim carla only: RB_XOSC (the scenario), RB_CARLA_TIMEOUT (360 s for
-# CARLA's RPC port), RB_SSV2_TIMEOUT (240 s for the scenario to end after the
+# --sim carla only: RB_XOSC (the scenario), RB_CARLA_TIMEOUT (360 s per
+# start for CARLA to answer RPC with its map loaded), RB_CARLA_RESTARTS (1:
+# how many times CARLA is stopped and started again when it exits or does not
+# answer; island.trace.meta carla_restarts=), RB_SSV2_TIMEOUT (240 s for the scenario to end after the
 # act), RB_RTF_MIN (0.95), ENGAGE_SECS (300) and CARLA_HOLD_SECS (5)
 # and TRIGGER_SECS (180) (scenario.py's), RB_TRIGGER (scenario | button),
 # CARLA_EGO_ARGS (more ego launch arguments; allow_manual:=true
@@ -196,7 +204,13 @@
 # exit 3. After the act, a run whose probe or gate did not run through it
 # (probe.jsonl or gate.jsonl missing or empty, STALE in their stdout, or the
 # process gone before the act ended) prints `VERDICT: VOID <reason>` instead
-# of the scenario's verdict (<dir>/void.txt) and exits 4.
+# of the scenario's verdict (<dir>/void.txt) and exits 4. So does a --sim
+# carla act whose world went down before the ego drove (step 7's world
+# watch; `VOID (the world went down before the ego drove: <what>)`, e.g.
+# `CARLA exited (...)`, `the scenario side's swb_carla_world exited with
+# code 75`, `the SSv2 scenario ended (junit: <its error>)`): it no longer
+# waits ENGAGE_SECS for a drive that cannot come. A CARLA that does not
+# come up at step 5, after its restart, is REFUSED (exit 3).
 #
 # The board steps (1, 3 and 8) ran on the S32K344 in phase8-W8
 # (docs/takeover-trace.md, section 9); W17 wrote them against the QEMU island.
@@ -437,6 +451,7 @@ l3() {
         SCENARIO_ODD_FILE="${SCENARIO_ODD_FILE:-}" SCENARIO_REARM_LEAD_S="${SCENARIO_REARM_LEAD_S:-4.0}" \
         SCENARIO_BUTTON_INJECT="${SCENARIO_BUTTON_INJECT:-0}" SCENARIO_FAULT_CMD="${SCENARIO_FAULT_CMD:-}" \
         SCENARIO_LATE_CMD="${SCENARIO_LATE_CMD:-}" SCENARIO_FLOOR="${SCENARIO_FLOOR:-}" \
+        SCENARIO_WORLD_DOWN="${SCENARIO_WORLD_DOWN:-}" \
         bash -c "cd '$repo'; source demo/l3/container/bin/l3-env >/dev/null 2>&1; $*"
 }
 export -f l3
@@ -519,7 +534,7 @@ else
 fi
 if [ "$dry" = 0 ]; then
     mkdir -p "$dir"
-    rm -f "$dir"/*.jsonl "$dir"/{refused,void,summary}.txt
+    rm -f "$dir"/*.jsonl "$dir"/{refused,void,summary,world_down,carla_ready}.txt
     # phase9-U5: the run keeps its own log, so a refusal is on disk even when
     # the caller did not redirect (run-diag.sh redirects into this same file)
     if [ "$(readlink -f /proc/$$/fd/1)" != "$(readlink -f "$dir/run.log")" ]; then
@@ -819,12 +834,55 @@ if [ "$late_join" = 1 ]; then echo "   (late join: after Autoware, step 6b)"; el
 if [ "$sim" = carla ]; then
 step "5. CARLA, the scenario side, the ego (--sim carla)"
 # just/carla.just; each in its own process group (bg), kept in carla_pgs for
-# the SIGINT teardown. CARLA first and alone: its RPC port, then 20 s for
-# the world to load (C1's start.sh)
+# the SIGINT teardown. CARLA first and alone, until it answers RPC with its
+# map loaded (demo/carla/carla_ready.py: the version, the world, the map's
+# name, the calls the world server makes), then 20 s for the world to settle
+# (C1's start.sh). The TCP port alone opens before the server answers.
+# A CARLA that exits or does not answer within RB_CARLA_TIMEOUT is stopped
+# and started once more (RB_CARLA_RESTARTS, 1; island.trace.meta
+# carla_restarts=, the SUMMARY says so); after that the run is REFUSED
+# (exit 3), it never reached its act.
 bgc() { bg "$@"; [ "$dry" = 1 ] || carla_pgs+=("${pids[-1]}"); }
-bgc "$dir/carla.log" just carla-server
-wait_for "${RB_CARLA_TIMEOUT:-360}" "CARLA's RPC port ${CARLA_PORT:-2000}" \
-    bash -c "(exec 3<>/dev/tcp/127.0.0.1/${CARLA_PORT:-2000}) 2>/dev/null" || { teardown; exit 1; }
+group_alive() { ps -eo pgid=,stat= | awk -v g="$1" '$1 == g && $2 !~ /^Z/ { f = 1 } END { exit !f }'; }
+carla_up() {  # carla_up <attempt>: start CARLA, wait for its RPC; 0 when it answers
+    local secs="${RB_CARLA_TIMEOUT:-360}" port="${CARLA_PORT:-2000}" t0=$SECONDS pg
+    bgc "$dir/carla.log" just carla-server
+    if [ "$dry" = 1 ]; then echo "   [dry-run] wait up to ${secs} s for CARLA to answer RPC on $port: python3 demo/carla/carla_ready.py"; return 0; fi
+    pg="${pids[-1]}"
+    until python3 demo/carla/carla_ready.py --port "$port" --timeout 10 > "$dir/carla_ready.txt" 2>&1; do
+        if ! group_alive "$pg"; then
+            carla_why="CARLA exited before it answered RPC (attempt $1): $(grep -av '^\s*$' "$dir/carla.log" | tail -n1 | cut -c1-160)"
+            echo "   $carla_why"; return 1
+        fi
+        if (( SECONDS - t0 >= secs )); then
+            carla_why="CARLA did not answer RPC on $port within ${secs} s (attempt $1): $(tail -n1 "$dir/carla_ready.txt" | cut -c1-160)"
+            echo "   TIMEOUT after ${secs} s waiting for CARLA to answer RPC on $port, attempt $1"; return 1
+        fi
+        sleep 2
+    done
+    echo "   CARLA answers RPC on $port ($(head -n1 "$dir/carla_ready.txt")) after $(( SECONDS - t0 )) s, attempt $1"
+}
+carla_stop() {  # carla_stop: SIGINT CARLA's group, 20 s, SIGKILL; then its port free
+    local pg="${pids[-1]}" t0=$SECONDS
+    kill -INT -- "-$pg" 2>/dev/null
+    while group_alive "$pg" && (( SECONDS - t0 < 20 )); do sleep 1; done
+    kill -KILL -- "-$pg" 2>/dev/null
+    local p keep=(); for p in "${carla_pgs[@]}"; do [ "$p" = "$pg" ] || keep+=("$p"); done; carla_pgs=("${keep[@]}")
+    keep=(); for p in "${pids[@]}"; do [ "$p" = "$pg" ] || keep+=("$p"); done; pids=("${keep[@]}")
+    while ss -ltn | awk '{print $4}' | grep -qE "[:.]${CARLA_PORT:-2000}$" && (( SECONDS - t0 < 60 )); do sleep 2; done
+}
+carla_why="" carla_ok=0 carla_tries=$(( ${RB_CARLA_RESTARTS:-1} + 1 ))
+for attempt in $(seq 1 "$carla_tries"); do
+    if carla_up "$attempt"; then carla_ok=1; break; fi
+    (( attempt < carla_tries )) || break
+    echo "   stopping CARLA and starting it once more ($carla_why)"
+    carla_stop
+    mv "$dir/carla.log" "$dir/carla.attempt$attempt.log"
+    { echo "carla_restarts=$attempt"; echo "carla_restart_why=$carla_why"; } >> "$out.meta"
+done
+if [ "$carla_ok" != 1 ]; then
+    refuse "--sim carla: $carla_why (restarted $(( attempt - 1 ))x)"; teardown; finish_refused
+fi
 [ "$dry" = 1 ] || sleep 20
 bgc "$dir/csb.log" just carla-sim
 [ "$dry" = 1 ] || sleep 10
@@ -922,6 +980,7 @@ fi
 if [ "$sim" = carla ]; then
     # the world: SSv2 poses, routes and engages the ego; the act waits for it to drive
     if [ "$dry" = 1 ]; then echo "   [dry-run] OUTPUT_DIR=$dir/ssv2 just carla-scenario $xosc (background)"
+        echo "   [dry-run] python3 -I tools/eval/world_watch.py --out $dir/world_down.txt ... (background; SCENARIO_WORLD_DOWN)"
     else
         mkdir -p "$dir/ssv2"
         # C4: the encore's CustomCommandAction runs $(env SAI_ACT_TRIGGER) hpc-loss
@@ -929,6 +988,12 @@ if [ "$sim" = carla ]; then
             OUTPUT_DIR="$repo/$dir/ssv2" bgc "$dir/ssv2.log" just carla-scenario "$xosc"
         ssv2_pid="${pids[-1]}"
         echo "xosc=$xosc" >> "$out.meta"
+        # the world watch: CARLA, the scenario side or SSv2 gone before the
+        # ego drove ends the act at once (exit 5) and the run is VOID
+        bg "$dir/world_watch.log" python3 -I tools/eval/world_watch.py --out "$repo/$dir/world_down.txt" \
+            --carla-pgid "${carla_pgs[0]}" --carla-log "$dir/carla.log" --csb-log "$dir/csb.log" \
+            --ssv2-pid "$ssv2_pid" --junit "$dir/ssv2/scenario_test_runner/result.junit.xml"
+        export SCENARIO_WORLD_DOWN="$repo/$dir/world_down.txt"
     fi
 fi
 if [ "$dry" = 1 ]; then echo "   [dry-run] $RB_ACT"; rc=0; else
@@ -953,7 +1018,14 @@ else
 fi
 trc_read=$?
 
-if [ "$sim" = carla ] && [ "$dry" != 1 ] && [ -n "$ssv2_pid" ]; then
+# the world watch's line, when the act ended on it (scenario.py exit 5)
+world_down=""
+[ "$rc" = 5 ] && [ -s "$dir/world_down.txt" ] && world_down="$(head -n1 "$dir/world_down.txt")"
+if [ "$sim" = carla ] && [ "$dry" != 1 ] && [ -n "$ssv2_pid" ] && [ -n "$world_down" ]; then
+    step "8b. the SSv2 scenario: not waited for (the world went down before the ego drove)"
+    j="$dir/ssv2/scenario_test_runner/result.junit.xml"
+    [ -f "$j" ] && cp "$j" "$dir/result.junit.xml"
+elif [ "$sim" = carla ] && [ "$dry" != 1 ] && [ -n "$ssv2_pid" ]; then
     step "8b. the SSv2 scenario's verdict (up to ${RB_SSV2_TIMEOUT:-240} s)"
     # the probe stops first, as at teardown: the scenario's end pauses the
     # world, the availability goes silent and the island raises an HPC loss
@@ -979,6 +1051,8 @@ step "10. check, merge, analysis"
 # phase9-U5: a run whose probe or gate did not run is VOID, whatever the
 # scenario says (u1-e1 printed PASS over an empty table)
 void="$gone"
+# CARLA: the world went down before the ego drove; the act measured nothing
+[ -z "$world_down" ] || void+="the world went down before the ego drove: $world_down; "
 for f in probe gate; do [ -s "$dir/$f.jsonl" ] || void+="$f.jsonl missing or empty; "; done
 stale="$(grep -hs STALE "$dir/probe.stdout" "$dir/gate.stdout" | head -n1)"
 [ -z "$stale" ] || void+="${stale}; "

@@ -671,6 +671,16 @@ checks both buttons without a reflash.
    section 0, inverted. G1 checks the node list (`/system/mrm_handler`
    must be absent on the host graph; section 0's stock CSB run shows it
    present).
+7. **The world goes down before the act.** CARLA can abort or stop
+   answering, the scenario side's world server then exits 75, or SSv2 ends
+   with an error before it engages the ego (tcm-b2, tcm-b4, tcm-b5, swb-e3,
+   2026-11-06/07, at loads as low as 9.9). Such an act measures nothing
+   of the island. run-board.sh waits at its start for CARLA to answer RPC
+   with its map loaded (not only its TCP port) and restarts CARLA once
+   (`RB_CARLA_RESTARTS`) before it refuses the run; beside the act a world
+   watch ends the act at once and marks it VOID with the failure named
+   (demo/carla/README.md trap 25), instead of a 300 s wait read as "no
+   verdict".
 
 ## 5. Plan
 

@@ -10,7 +10,7 @@ that need the evaluation's analysis on the same captured table
 (tools/board/testdata/explain.txt): the overrun rows by the keys analysis.py
 reads, every settle-derived profile recomputed (settle_s + response =
 the checker's settle), the link and supervised rows, merge's clock
-alignment and the run summary's verdict.
+alignment, the run summary's verdict and the CARLA world watch.
 """
 import os
 import sys
@@ -22,6 +22,7 @@ import tlcommon as tl  # noqa: E402
 import analysis  # noqa: E402
 import merge  # noqa: E402
 import run_summary  # noqa: E402
+import world_watch  # noqa: E402
 
 
 def selftest(path=os.path.join(HERE, "..", "..", "third-party", "safety-island", "tools", "board", "testdata", "explain.txt")):
@@ -61,6 +62,7 @@ def selftest(path=os.path.join(HERE, "..", "..", "third-party", "safety-island",
     analysis.selftest_image_route(check)  # phase10-A1 the image's rung-route verdict
     merge.selftest(check)  # phase11-S6 the direct path's mrm_state aligns the clocks
     run_summary.selftest(check)  # phase10-B9 the verdict with the table
+    world_watch.selftest(check)  # the CARLA world watch's log reading
     print("eval selftest: " + ("OK" if not fails else f"{len(fails)} FAILED"))
     return 1 if rc or fails else 0
 
