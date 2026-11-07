@@ -160,7 +160,10 @@
 # table uses instead of this tree's contract's, phase10-B6; the current one
 # is kept as explain.current.txt), RB_LOAD_WAIT (how long to wait for the load to drop, 180 s; 900 s with
 # --sim carla), FUSER_TIMEOUT (10 s, the bound on `fuser` here and in just
-# l3-peer), RB_PYOCD_TIMEOUT (30 s, the bound on `pyocd list`).
+# l3-peer), RB_PYOCD_TIMEOUT (120 s, the bound on `pyocd list`; it was 30 s,
+# and `pyocd list` took longer under other jobs' I/O, island issue #6),
+# RB_VENV (the board tooling's venv, default the island's .venv-board, made
+# by `just island::board-venv`: used when <venv>/bin/pyocd exists).
 # --sim carla only: RB_XOSC (the scenario), RB_CARLA_TIMEOUT (360 s for
 # CARLA's RPC port), RB_SSV2_TIMEOUT (240 s for the scenario to end after the
 # act), RB_RTF_MIN (0.95), ENGAGE_SECS (300) and CARLA_HOLD_SECS (5)
@@ -257,6 +260,18 @@ repo="$PWD"
 # The island (images, board tools, trace decoder) is the submodule; its build
 # trees live inside it (`just island::board-build`).
 isl="$repo/third-party/safety-island"
+# Island issue #6: pyocd, readout.py, violations.py and the re-arm helper
+# import pyocd and pyelftools; from ~/.local on /home's HDD those imports
+# stalled 38 s (once over 6 min) under other jobs' I/O. With the island's
+# board venv (`just island::board-venv`) first on PATH, `pyocd` and
+# `python3` load them from this disk; everything else still resolves.
+venv="${RB_VENV:-$isl/.venv-board}"
+if [ -x "$venv/bin/pyocd" ]; then
+    export PATH="$(cd "$venv/bin" && pwd):$PATH"
+    rb_venv_note="board venv $venv"
+else
+    rb_venv_note="no board venv at $venv (pyocd imports from ~/.local; just island::board-venv)"
+fi
 [ -n "$elf" ] || elf=$([ "$target" = board ] && echo $isl/build-board/zephyr/zephyr.elf || echo $isl/build-qemu-trace/zephyr/zephyr.elf)
 [ -n "$floor" ] && [ "$elf" = "$isl/build-board/zephyr/zephyr.elf" ] && elf=$isl/build-board-floor-inject/zephyr/zephyr.elf
 dir="build/timeline/$id"
@@ -581,6 +596,7 @@ others_pyocd() {  # pids of other pyocd users on this host, not this run's ances
 }
 preflight() {
     step "0. preflight"
+    echo "   $rb_venv_note"
     if [ "$dry" = 1 ]; then
         echo "   [dry-run] host overlay, model freshness, no sai-l3 container, the probe free," \
              "the tty free (third-party/safety-island/scripts/tty-holders.sh, ${fuser_to} s bound), 1-min load <= $load_max (wait ${load_wait} s)"
@@ -613,8 +629,8 @@ preflight() {
         local o
         o="$(others_pyocd)"
         [ -z "$o" ] || { refuse "the probe is in use by another process: $(head -n1 <<< "$o")$( [ "$(wc -l <<< "$o")" -gt 1 ] && echo " (+$(( $(wc -l <<< "$o") - 1 )) more)")"; return 1; }
-        o="$(timeout "${RB_PYOCD_TIMEOUT:-30}" pyocd list 2>&1)"; rc=$?
-        [ "$rc" != 124 ] || { refuse "\`pyocd list\` took over ${RB_PYOCD_TIMEOUT:-30} s (RB_PYOCD_TIMEOUT; under heavy I/O wait python alone can take that) -- is the probe wedged? replug the MCU-Link"; return 1; }
+        o="$(timeout "${RB_PYOCD_TIMEOUT:-120}" pyocd list 2>&1)"; rc=$?
+        [ "$rc" != 124 ] || { refuse "\`pyocd list\` took over ${RB_PYOCD_TIMEOUT:-120} s (RB_PYOCD_TIMEOUT; under heavy I/O wait python alone can take that) -- is the probe wedged? replug the MCU-Link"; return 1; }
         grep -qiE 'mcu-?link|cmsis-dap' <<< "$o" || { refuse "no debug probe: \`pyocd list\` shows no MCU-Link (${o##*$'\n'})"; return 1; }
         echo "   probe: $(grep -iE 'mcu-?link|cmsis-dap' <<< "$o" | head -n1 | tr -s ' ' | cut -c1-80)"
         [ -e "$tty" ] || { refuse "the gateway tty $tty does not exist -- is the DCD-LZ cable plugged in?"; return 1; }
