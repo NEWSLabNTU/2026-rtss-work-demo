@@ -14,7 +14,7 @@ mislead, since a run idles for minutes before its act and the counters run
 from boot. Columns:
 
   act spins      spins between the two reads
-  >=1ms, >=2ms   spins at least 1 / 2 ms late against their due release
+  >=1ms, >=2ms   intervals at least 1 / 2 ms past their own park bound, all levels summed (island SDG2)
                  (the diagnostic's 1 ms lateness bins), and the same per 10k
   worst bin      the highest non-empty lateness bin in the act (ms)
   isr us/call    zenoh-pico's serial ISR cycles / calls at the act read
