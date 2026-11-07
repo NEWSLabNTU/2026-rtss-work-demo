@@ -75,6 +75,17 @@ The image lands at
 `third-party/safety-island/build-board/zephyr/zephyr.elf`, the ELF
 run-board.sh flashes.
 
+On a host whose home directory is on a slow or busy disk, also make the
+board tooling's venv (island issue #6), once per checkout:
+
+```sh
+third-party/safety-island/scripts/ienv.sh 'just board-venv'
+```
+
+run-board.sh then runs `pyocd` and the SWD scripts from
+`third-party/safety-island/.venv-board` (preflight prints `board venv ...`);
+without it they import pyocd from `~/.local` as before.
+
 ## 3. The host side
 
 In this checkout, the island built by section 2:
