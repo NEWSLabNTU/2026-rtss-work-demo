@@ -31,7 +31,11 @@ below RB_RTF_MIN (env, 0.95) or unknown reads `INVALID (RTF <r> < 0.95)` in
 place of PASS/FAIL: its wall-time and sim-time terms are not comparable
 (docs/design/carla-island-demo.md 4.2). A PASS whose SSv2 junit is not PASS
 reads FAIL: the act passes only when the island's verdict and the world's
-agree (design 2.3).
+agree (design 2.3). A CARLA act whose world went down before the ego drove
+(run-board.sh's world watch, tools/eval/world_watch.py) is VOID with that
+reason (void.txt), whatever the junit says; a run whose CARLA was restarted
+at start-up (island.trace.meta carla_restarts=) adds `, CARLA restarted
+<n>x at start-up (<why>)`.
 
 An ODD-exit act (a, b) whose gate published availability.autonomous=false
 before the ODD exit reached it reads `INVALID (availability dropped <ms> ms
@@ -137,7 +141,17 @@ def sim(d, meta, v):
         v = f"FAIL (the island's verdict PASS, SSv2 junit {j})"
     if v in ("PASS", "FAIL") and (r is None or r < rmin):
         v = f"INVALID (RTF {'-' if r is None else f'{r:.3f}'} < {rmin}; the scenario said {v})"
-    return v, f"; sim carla, RTF {'-' if r is None else f'{r:.3f}'}, SSv2 junit {j}{trigger(d, meta)}"
+    return v, f"; sim carla, RTF {'-' if r is None else f'{r:.3f}'}, SSv2 junit {j}{trigger(d, meta)}{restarts(meta)}"
+
+
+def restarts(meta):
+    """run-board.sh step 5: CARLA stopped and started again because it did
+    not answer RPC (or exited) at start-up (island.trace.meta carla_restarts=)."""
+    n = re.findall(r"^carla_restarts=(\d+)", meta or "", re.M)
+    if not n:
+        return ""
+    why = re.findall(r"^carla_restart_why=(.*)$", meta or "", re.M)
+    return f", CARLA restarted {n[-1]}x at start-up" + (f" ({why[0]})" if why else "")
 
 
 def early_drop(d, v):
@@ -310,6 +324,30 @@ def selftest(check):
                                     value=dict(autonomous=True, raw_autonomous=True))) + "\n")
         check("early: availability true at the ODD exit keeps the verdict",
               early_drop(d, "PASS") == "PASS")
+    with tempfile.TemporaryDirectory() as d:
+        # a CARLA act whose world went down before the ego drove (tcm-b5):
+        # VOID with run-board.sh's reason, not "no verdict", not FAIL by the
+        # SSv2 junit, not INVALID by its missing RTF
+        meta = "act=b\nsim=carla\ntrigger=scenario\nloadavg_act=9.86 9.0 8.0\n" \
+               "carla_restarts=1\ncarla_restart_why=CARLA exited before it answered RPC (attempt 1): Aborted\n"
+        why = "the world went down before the ego drove: the SSv2 scenario ended (junit: Requested the service " \
+              '"/api/routing/clear_route" 10 times, but was not successful.)'
+        with open(os.path.join(d, "void.txt"), "w") as f:
+            f.write(why + "\n")
+        with open(os.path.join(d, "result.junit.xml"), "w") as f:
+            f.write('<testsuites name="x" failures="0" errors="1" tests="1"></testsuites>\n')
+        with open(os.path.join(d, "act.log"), "w") as f:
+            f.write("[09:17:55] FATAL: the world went down before the ego drove: ...\n")
+        got = summary(d, "tcm-b5", " b", meta)
+        check(f"carla: a world gone before the drive is VOID with its reason: {got}",
+              got.startswith(f"SUMMARY tcm-b5 b: VOID ({why}); load 9.86 at act;")
+              and "SSv2 junit FAIL (0 failures, 1 errors)" in got)
+        check("carla: the start-up restart is in the line",
+              got.endswith(", CARLA restarted 1x at start-up (CARLA exited before it answered RPC (attempt 1): Aborted)"))
+        os.remove(os.path.join(d, "void.txt"))
+        got = summary(d, "tcm-b5", " b", "sim=carla\n")
+        check(f"carla: without void.txt (or a restart) the act has no verdict and no restart: {got}",
+              got.startswith("SUMMARY tcm-b5 b: -; ") and "restarted" not in got)
 
 
 def table(d):
@@ -482,13 +520,17 @@ def main():
     if refused is not None:
         print(f"SUMMARY {run}{act}: REFUSED {refused.strip()}")
         return 0
+    print(summary(d, run, act, meta))
+    return 0
+
+
+def summary(d, run, act, meta):
     v, carla = sim(d, meta, verdict(d))
     v = budget(d, v)
     v = early_drop(d, v)
     v, fl = floor(d, meta, v)
-    print(f"SUMMARY {run}{act}:{fl} {v}; {load(meta)}; {table(d)}; {trace_check(d)}; {stored(d)}; "
-          f"{serial(d)}; {heap(d)}{asserted(d)}{supervisor(d)}{carla}")
-    return 0
+    return (f"SUMMARY {run}{act}:{fl} {v}; {load(meta)}; {table(d)}; {trace_check(d)}; {stored(d)}; "
+            f"{serial(d)}; {heap(d)}{asserted(d)}{supervisor(d)}{carla}")
 
 
 if __name__ == "__main__":

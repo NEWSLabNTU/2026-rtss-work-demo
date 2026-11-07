@@ -155,6 +155,31 @@ they win, e.g. `container_mode:=isolated`).
     scenario/), not in the run directory; `csb.log` and `autoware.log`
     have only the play_launch console.
 
+### Trap found 2026-11-07: a world that went down read as "no verdict"
+
+25. **The act waited 300 s for a world that was gone.** tcm-b2, tcm-b4,
+    tcm-b5 and swb-e3 each ended `FATAL: the vehicle did not reach 1.0 m/s
+    (v=None, route 1)` after the full ENGAGE_SECS and SUMMARY "no verdict",
+    even at a 1-min load of 9.9, while the world had gone down a minute or
+    more before: SSv2 ended with a junit error (tcm-b2 `The current
+    Autoware state is INITIALIZING`; tcm-b5 `/api/routing/clear_route ...
+    10 times, but was not successful`, after which CARLA stopped answering
+    and swb_carla_world and scenario_world_bridge exited 75; swb-e3 `Spawn
+    entity "ego" resulted in failure`), or CARLA aborted at the world's
+    Initialize (tcm-b4 `clmdep_msgpack::v1::type_error: std::bad_cast`,
+    Signal 6). Now run-board.sh starts `tools/eval/world_watch.py` beside
+    the act: CARLA's process group gone, a `[node:/swb_carla_world]` or
+    `[node:/scenario_world_bridge] Exited with code <n>` line in csb.log,
+    or the SSv2 scenario ended, before the ego drove, ends the act at once
+    (scenario.py exit 5) and the run is `VOID (the world went down before
+    the ego drove: <what>)`, not an island result. At step 5 run-board waits
+    for CARLA to answer RPC with its map loaded
+    (`demo/carla/carla_ready.py`: the version, the world, the map's name;
+    the TCP port opens before that), within `RB_CARLA_TIMEOUT` per start;
+    a CARLA that exits or does not answer is stopped and started once more
+    (`RB_CARLA_RESTARTS`, the SUMMARY adds `CARLA restarted 1x at start-up
+    (<why>)`), then the run is REFUSED.
+
 ## C2: a driver's takeover in acb (`allow_manual`)
 
 acb (CSB's submodule, `9ec6343`) takes `allow_manual:=true` (default
@@ -185,7 +210,9 @@ of it CARLA's start (up to 270 s) and the scenario's localization and engage
 <v>`; the run directory adds `carla.log`, `csb.log`, `ssv2.log`,
 `ssv2/`, `result.junit.xml`, `load.log` and `orphans.txt`. Env knobs are
 in the script's header (`RB_XOSC`, `RB_RTF_MIN`, `RB_SSV2_TIMEOUT`,
-`RB_PYOCD_TIMEOUT`, `CARLA_HOLD_SECS`, `ENGAGE_SECS`).
+`RB_PYOCD_TIMEOUT`, `RB_CARLA_TIMEOUT`, `RB_CARLA_RESTARTS`,
+`CARLA_HOLD_SECS`, `ENGAGE_SECS`). A world that goes down before the ego
+drives makes the run VOID at once (trap 25).
 
 ### Traps found in C2/C3 (2026-10-14)
 
