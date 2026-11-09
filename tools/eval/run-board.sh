@@ -100,7 +100,7 @@
 # The sequence (each step prints `== <n>. <what>`):
 #   1. flash --elf (board: pyocd flash -t s32k344; qemu: nothing)
 #   2. the stock router on 7447 (just l3-router), unless one listens
-#   3. the island's link: board, just l3-peer and then pyocd reset (the
+#   3. the island's link: board, just l3-peer and then pyocd reset -m hw (the
 #      gateway must listen before the reset, just/l3-demo.just); qemu, the
 #      same gateway config with its island face on a unix socket, and just
 #      l3-island-qemu with guestfwd into that socket and a monitor socket
@@ -414,6 +414,20 @@ run() {  # run a foreground command, or print it under --dry-run
     if [ "$dry" = 1 ]; then echo "   [dry-run] $*"; return 0; fi
     "$@"
 }
+# Every reset of the board is a reset-pin (destructive) reset, `pyocd reset
+# -m hw`; a system reset (SYSRESETREQ, pyocd's default) only when the pin
+# reset fails. After a fatal halt (h10, nano-ros issue 2387) a system reset
+# leaves the eDMA channel the serial link used running with its interrupt
+# pending, and every later boot, of any image, faulted at its first interrupt
+# unlock in EDMA_HandleIRQ; only the reset pin cleared it. nano-ros from the
+# fix quiesces the channels itself; the pin keeps older images safe, and it
+# also clears SRAM and the TCMs (the boot starts from the state a power-on
+# gives).
+board_reset() {  # board_reset [--halt]
+    pyocd reset -t s32k344 -m hw "$@" && return 0
+    echo "   (the reset pin failed; a system reset instead)"
+    pyocd reset -t s32k344 "$@"
+}
 bg() {  # bg <log> <cmd...>: a background job in its own process group
     local log="$1"; shift
     if [ "$dry" = 1 ]; then echo "   [dry-run] (background, log $log) $*"; return 0; fi
@@ -711,7 +725,7 @@ e = ELFFile(open(sys.argv[1], "rb"))
 r = [(s["p_paddr"], s["p_paddr"] + s["p_filesz"]) for s in e.iter_segments() if s["p_type"] == "PT_LOAD" and s["p_filesz"] and 0x00400000 <= s["p_paddr"] < 0x00800000]
 print(min(a for a, _ in r), max(b for _, b in r))' "$elf")
         for try in 1 2 3; do
-            pyocd reset -t s32k344 --halt >/dev/null 2>&1 || echo "   (pyocd reset --halt failed; flashing anyway)"
+            board_reset --halt >/dev/null 2>&1 || echo "   (pyocd reset --halt failed; flashing anyway)"
             out=$(pyocd flash -t s32k344 "$elf" 2>&1); rc=$?
             printf '%s\n' "$out" | tr '\r' '\n' | sed -E 's/^\[[-=|]*\]?//' | grep -E ' [IWCE] |rror' | sed 's/^/   /'
             [ "$rc" = 0 ] && return 0
@@ -729,7 +743,7 @@ print(min(a for a, _ in r), max(b for _, b in r))' "$elf")
         done
         return 1
     }
-    if [ "$dry" = 1 ]; then echo "   [dry-run] pyocd reset -t s32k344 --halt; pyocd flash -t s32k344 $elf (up to 3 tries)"
+    if [ "$dry" = 1 ]; then echo "   [dry-run] pyocd reset -t s32k344 -m hw --halt; pyocd flash -t s32k344 $elf (up to 3 tries)"
     else
         flash_board || {
             echo "run-board: flash failed (a FAULT ACK at a flash address on every retry: erase that one sector,"
@@ -800,7 +814,7 @@ elif [ "$target" = board ]; then
         echo "   the gateway on the serial line after $(( SECONDS - t0 )) s"
     fi
     if [ "$late_join" = 1 ]; then echo "   (no reset: late join, step 6b)"
-    else run pyocd reset -t s32k344; fi
+    else run board_reset; fi
 else
     # The board's topology, with a unix socket for the UART: the island
     # gateway (demo/l3/router/island-gateway.json5, its island face moved
@@ -825,8 +839,10 @@ else
 fi
 
 join_island() {
+    # -k 2: an echo of an island that never joined ignored the TERM and held
+    # the wait for minutes past its timeout (i2387-f1, i2387-n2)
     wait_for "${RB_JOIN_TIMEOUT:-120}" "the island's first /system/mrm/emergency_stop/status sample" \
-        l3 "timeout 8 ros2 topic echo --once /system/mrm/emergency_stop/status" || { teardown; exit 1; }
+        l3 "timeout -k 2 8 ros2 topic echo --once /system/mrm/emergency_stop/status" || { teardown; exit 1; }
 }
 step "4. wait for the island to join"
 if [ "$late_join" = 1 ]; then echo "   (late join: after Autoware, step 6b)"; else join_island; fi
@@ -949,7 +965,7 @@ if [ "$late_join" = 1 ]; then
     step "6b. the island joins late: reset"
     [ "$dry" = 1 ] || sleep 5
     [ "$dry" = 1 ] || echo "late_join_reset_mono_ns=$(python3 -c 'import time; print(time.monotonic_ns())')" >> "$out.meta"
-    run pyocd reset -t s32k344
+    run board_reset
     join_island
 fi
 

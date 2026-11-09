@@ -71,7 +71,7 @@ l3-peer tty=L3_PEER_TTY baud="921600" stock="tcp/127.0.0.1:7447" port="7449" log
     mkdir -p "$(dirname "$bin")"
     ln -sfn /opt/ros/humble/lib/rmw_zenoh_cpp/rmw_zenohd "$bin"
     echo "l3-peer: rmw_zenohd on serial/{{tty}}#baudrate={{baud}} + tcp/[::]:{{port}}, connecting {{stock}}; log {{log}}"
-    echo "l3-peer: now reset the board (pyocd reset -t s32k344); Ctrl-C stops the router"
+    echo "l3-peer: now reset the board (pyocd reset -t s32k344 -m hw); Ctrl-C stops the router"
     env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin bash -c '
         source /opt/ros/humble/setup.bash
         echo "$LD_LIBRARY_PATH" | tr : "\n" | grep -q zenoh_cpp_vendor \
