@@ -15,7 +15,7 @@ on:
 jobs:
   contracts:
     runs-on: ubuntu-22.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     # ROS 2 Humble userland: the launch parser resolves $(find-pkg-share) and
     # friends through it, and the wheel is built for jammy (manylinux_2_35).
     container: ros:humble-ros-base-jammy
@@ -32,8 +32,19 @@ jobs:
           git submodule update --init --depth 1 third-party/safety-island || git submodule update --init third-party/safety-island
           git -C third-party/safety-island log --oneline -1
       - name: Install play_launch ${{ env.PLAY_LAUNCH_VERSION }}
+        timeout-minutes: 8
+        shell: bash
         run: |
-          apt-get update -qq && apt-get install -y -qq --no-install-recommends python3-pip >/dev/null
+          # apt-get update has hung for the whole job on the runner (2026-11-10):
+          # bound each attempt and retry instead of waiting out the job limit.
+          if ! command -v pip3 >/dev/null; then
+            APT="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+            for i in 1 2 3; do
+              timeout 120 apt-get $APT update -qq && break
+              echo "apt-get update attempt $i failed"; sleep 5
+            done
+            timeout 180 apt-get $APT install -y -qq --no-install-recommends python3-pip >/dev/null
+          fi
           pip3 install --no-cache-dir "play_launch==${PLAY_LAUNCH_VERSION}"
           play_launch --version
       - name: play_launch check, evaluation contracts
