@@ -276,7 +276,7 @@ nodes:
         # figure. play_launch 0.14.0 charges it once on the
         # reaction route (F1) and not after the window's deadline, so it is
         # declared here and no longer inside `call_mrm`.
-        max_transport: 56ms
+        link: mrm_handler_operation_mode_availability
         # No liveliness/lease (phase9-W6): the handler subscribes with
         # `nros::QoS(1)` and checks the 500 ms itself (`max_age`,
         # `mechanism: application`); the island contract says why.
@@ -291,13 +291,11 @@ nodes:
       # settles charges it.
       kinematic_state:
         min_rate_hz: 10
-        max_transport:
-          duration: 36ms
-          source: { measured: { max: 29.43ms, n: 361, margin: 0.2 } }
+        link: mrm_handler_kinematic_state
         qos: { depth: 1 }
       # Behind the link and the gateway's 40 -> 10 Hz downsampler: 63.65-118.78
       # ms from the host's receipt to the island's take (+20 %, phase8-W30).
-      control_mode: { min_rate_hz: 10, max_transport: 143ms, qos: { depth: 1 } }
+      control_mode: { min_rate_hz: 10, link: mrm_handler_control_mode, qos: { depth: 1 } }
       comfortable_stop_status: { min_rate_hz: 9, qos: { depth: 1 } }
       emergency_stop_status: { min_rate_hz: 9, qos: { depth: 1 } }
       operation_mode_state: { min_rate_hz: 10, qos: { depth: 1 } }
@@ -546,3 +544,11 @@ services:
     type: tier4_system_msgs/srv/OperateMrm
     server: [mrm_emergency_stop_operator/operate]
     client: [mrm_handler/emergency_stop_operate]
+
+links:
+  mrm_handler_operation_mode_availability: { max_transport: 56ms }
+  mrm_handler_control_mode: { max_transport: 143ms }
+  mrm_handler_kinematic_state:
+    max_transport:
+      duration: 36ms
+      source: { measured: { max: 29.43ms, n: 361, margin: 0.2 } }
