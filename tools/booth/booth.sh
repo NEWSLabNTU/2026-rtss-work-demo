@@ -148,7 +148,10 @@ carla_up() {
     t=$((t + 5)); [ $t -ge 180 ] && die "no /clock publisher after 180s"; sleep 5
   done
   say "ready: /clock from acb"
-  if on laptop "just --show carla::view >/dev/null 2>&1"; then start laptop carla-view "$DISPLAY_LAPTOP" just carla::view
+  # BOOTH_VIEW=0: no CARLA window (the view's client once flooded CARLA's log
+  # after a scenario's despawn, 2026-12-03).
+  if [ "${BOOTH_VIEW:-1}" = 0 ]; then say "laptop: BOOTH_VIEW=0, no CARLA window"
+  elif on laptop "just --show carla::view >/dev/null 2>&1"; then start laptop carla-view "$DISPLAY_LAPTOP" just carla::view
   else say "laptop: no carla::view recipe yet; skipping the CARLA window"; fi
 }
 carla_down() { for p in carla-view acb carla-sim router carla-server; do stop laptop "$p"; done; }
