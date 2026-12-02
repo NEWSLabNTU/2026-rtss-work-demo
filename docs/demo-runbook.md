@@ -53,8 +53,8 @@ side adds:
 ## 2. Clone and the island
 
 ```sh
-git clone https://github.com/NEWSLabNTU/rtss-work-2026-demo.git
-cd rtss-work-2026-demo
+git clone https://github.com/NEWSLabNTU/2026-rtss-work-demo.git
+cd 2026-rtss-work-demo
 git submodule update --init third-party/safety-island
 git -C third-party/safety-island submodule update --init third-party/nano-ros
 git -C third-party/safety-island/third-party/nano-ros submodule update --init \

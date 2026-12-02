@@ -1,4 +1,4 @@
-# rtss-work-2026-demo
+# 2026-rtss-work-demo
 
 The RTSS@Work 2026 demo and its evaluation, around the Autoware safety
 island (NEWSLabNTU/simple-autoware-safety-island). The island itself -- the
@@ -28,8 +28,8 @@ Only the submodules a task needs, never `--recursive` (nano-ros alone
 carries dozens of its own):
 
 ```sh
-git clone https://github.com/NEWSLabNTU/rtss-work-2026-demo.git
-cd rtss-work-2026-demo
+git clone https://github.com/NEWSLabNTU/2026-rtss-work-demo.git
+cd 2026-rtss-work-demo
 git submodule update --init third-party/safety-island
 ```
 
