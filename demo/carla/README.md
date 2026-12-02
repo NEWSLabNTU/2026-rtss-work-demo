@@ -232,7 +232,8 @@ Traps found moving to scensim v0.2.1 (2026-12-02):
     Cyclone too, not only the zenoh ego), and SSv2 ended act a's scenario
     with `current velocity (which is 7.05868) is out of range (which is
     [-7, 7])`. `carla-sim` passes `vehicle_physics:=none`: the ego cruises
-    at 4.15 m/s again and the stock ego passed the same scenario.
+    at 4.15-4.17 m/s again, and act a's scenario passed on the stock ego
+    and on the demo's zenoh ego (junit failures=0 errors=0).
 27. **One scenario per ego stack.** `scenario-direct` refuses an ego that
     already ran one: `this ego stack already ran a scenario (pid ...);
     restart it` (scensim 077 G64). run-board starts its own ego per act;
