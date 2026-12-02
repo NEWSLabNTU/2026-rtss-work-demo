@@ -92,15 +92,17 @@ class CamSession:
         except RuntimeError:
             return False
 
-    def close(self):
-        """Stop and destroy the camera if it still exists, then drop the client, whose
+    def close(self, destroy=True):
+        """Stop the camera's stream, destroy the camera if it still exists (not after a
+        release notice: scensim's destroy_with_children takes it, and a destroy racing
+        that one only logs "failed to destroy actor"), then drop the client, whose
         streaming socket goes with it."""
         try:
             self.cam.stop()
         except RuntimeError:
             pass
         try:
-            if self.cam.is_alive:
+            if destroy and self.cam.is_alive:
                 self.cam.destroy()
         except RuntimeError:
             pass
@@ -109,9 +111,9 @@ class CamSession:
         gc.collect()
 
 
-def close(session):
+def close(session, destroy=True):
     if session is not None:
-        session.close()
+        session.close(destroy)
     return None
 
 
@@ -178,7 +180,7 @@ def main():
         with lock:
             released.add(actor_id)
             if session is not None and session.hero_id == actor_id:
-                session = close(session)
+                session = close(session, destroy=False)  # the despawn destroys it
 
     stop = threading.Event()
     if args.release_notify:
