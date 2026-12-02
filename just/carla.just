@@ -261,10 +261,14 @@ acb *args="":
         exec play_launch launch --disable-diagnostics --web-addr 127.0.0.1:$web \
             --log-dir \"{{SCENSIM_DIR}}/play_log/ego\" \"$PWD/demo/carla/acb-laptop.launch.xml\" map_path:=\"$map\" {{args}}"
 
-# A view-only chase camera behind the hero on DISPLAY (default :1), in a window; no
-# vehicle is spawned and no control is applied (demo/carla/chase_view.py says how).
+# The booth's chase view on VIEW_DISPLAY (default :1), full screen: a camera behind the hero
+# with the visitor's HUD (the takeover state and countdown, the island's state with the
+# board's LED colour, speed, control mode, pedals; demo/carla/booth_hud.py). No vehicle is
+# spawned and no control is applied (demo/carla/chase_view.py says how). The HUD subscribes
+# on the ego's domain (rmw_zenoh_cpp 10, through the laptop's router), so this runs in
+# _env's environment plus the display. VIEW_WINDOWED=1: a 1280x720 window instead.
 # The client venv: build/carla-view-venv, the system python3.10 (for apt's pygame) plus
-# CARLA's own PythonAPI wheel. Arguments go to the script (--fullscreen, --back 10, ...). two-host
+# CARLA's own PythonAPI wheel. Arguments go to the script (--no-hud, --back 10, ...). two-host
 view *args="":
     #!/usr/bin/env bash
     set -e
@@ -276,8 +280,14 @@ view *args="":
         uv venv -q --system-site-packages -p /usr/bin/python3.10 "$v"
         uv pip install -q -p "$v" "$whl"
     fi
-    exec env DISPLAY="${VIEW_DISPLAY:-:1}" "$v/bin/python" demo/carla/chase_view.py --port "${CARLA_PORT:-2000}" \
-        --release-notify "tcp://127.0.0.1:$(( ${SSV2_PORT:-5555} + 1 ))" {{args}}
+    fs="--fullscreen"; [ "${VIEW_WINDOWED:-0}" = 1 ] && fs=""
+    exec env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/local/bin:/usr/bin:/bin:$HOME/.local/bin \
+        DISPLAY="${VIEW_DISPLAY:-:1}" XAUTHORITY="${XAUTHORITY:-/run/user/$(id -u)/gdm/Xauthority}" \
+        ZENOH_RUNTIME="(net: (worker_threads: 8))" \
+        bash -c 'source /opt/ros/humble/setup.bash && source /opt/autoware/1.5.0/setup.bash >/dev/null 2>&1 && \
+            export RMW_IMPLEMENTATION=rmw_zenoh_cpp ROS_DOMAIN_ID=10 && unset CYCLONEDDS_URI ROS_LOCALHOST_ONLY && \
+            exec "$0" demo/carla/chase_view.py "$@"' "$v/bin/python" --port "${CARLA_PORT:-2000}" \
+        --release-notify "tcp://127.0.0.1:$(( ${SSV2_PORT:-5555} + 1 ))" $fs {{args}}
 
 # Read-only probe beside an act: the hero's pose and speed from CARLA every second, and
 # /clock gaps over 200 ms (zenoh, domain 10), as JSON lines with UTC wall stamps in

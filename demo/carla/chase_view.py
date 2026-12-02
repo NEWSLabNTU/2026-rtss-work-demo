@@ -35,6 +35,7 @@ SIGTERM ends it; the camera is destroyed on exit.
 """
 import argparse
 import gc
+import os
 import math
 import queue
 import signal
@@ -46,6 +47,8 @@ import carla
 import numpy as np
 import pygame
 import zmq
+
+import booth_hud
 
 ROLE = "rtss_chase_view"
 
@@ -148,8 +151,10 @@ def main():
     p.add_argument("--host", default="localhost")
     p.add_argument("--port", type=int, default=2000)
     p.add_argument("--role", default="hero", help="role_name of the vehicle to follow")
-    p.add_argument("--width", type=int, default=960)
-    p.add_argument("--height", type=int, default=540)
+    p.add_argument("--width", type=int, default=1280, help="camera image width (scaled to the window)")
+    p.add_argument("--height", type=int, default=720, help="camera image height")
+    p.add_argument("--window", default="1280x720", help="window size when not --fullscreen")
+    p.add_argument("--no-hud", action="store_true", help="the camera only, no ROS")
     p.add_argument("--fov", type=float, default=90.0)
     p.add_argument("--rate", type=float, default=20.0, help="camera frames per second (sim time)")
     p.add_argument("--back", type=float, default=7.0, help="metres behind the hero")
@@ -164,12 +169,21 @@ def main():
     watch = carla.Client(args.host, args.port)  # never owns a sensor
     watch.set_timeout(20.0)
 
+    os.environ.setdefault("SDL_AUDIODRIVER", "dummy")  # no sound: pygame would open ALSA for nothing
     pygame.init()
-    flags = pygame.FULLSCREEN if args.fullscreen else 0
-    screen = pygame.display.set_mode((args.width, args.height), flags)
+    if args.fullscreen:
+        screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)  # the display's own size
+    else:
+        screen = pygame.display.set_mode(tuple(int(v) for v in args.window.lower().split("x")))
     pygame.display.set_caption(f"CARLA chase view ({args.role})")
-    font = pygame.font.SysFont("monospace", 20)
+    pygame.mouse.set_visible(not args.fullscreen)
     frames = queue.Queue(maxsize=2)
+    last_frame = None  # redrawn every loop: the HUD's translucent panels must not stack
+    hud_state = booth_hud.HudState()
+    if not args.no_hud:
+        booth_hud.start(hud_state)
+    hud = booth_hud.Hud(screen)
+    last_tick = time.monotonic()
 
     session = None
     released = set()  # heroes announced for despawn: never attach to them again
@@ -191,12 +205,15 @@ def main():
                 if ev.type == pygame.QUIT or (ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_q)):
                     return 0
             status = None
+            car = None
             try:
                 world = watch.get_world()
-                try:
-                    world.wait_for_tick(1.0)  # not under the lock: a release must not wait for it
+                try:  # short, so the HUD keeps moving while the world is paused
+                    world.wait_for_tick(0.1)  # not under the lock: a release must not wait for it
+                    last_tick = time.monotonic()
                 except RuntimeError:
-                    status = "CARLA is not ticking (no scenario running)"
+                    if time.monotonic() - last_tick > 1.0:
+                        status = "CARLA is not ticking (no scenario running)"
                 hero = find_hero(world, args.role)
                 with lock:
                     if session is not None and (session.episode != world.id or hero is None
@@ -209,9 +226,9 @@ def main():
                     else:
                         if session is None:
                             session = CamSession(args, hero.id, world.id, frames)
-                        if status is None:
-                            v = hero.get_velocity()
-                            status = f"{args.role}  {math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z):5.2f} m/s"
+                        v, ctl = hero.get_velocity(), hero.get_control()
+                        car = dict(speed=math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z),
+                                   throttle=ctl.throttle, brake=ctl.brake, steer=ctl.steer)
             except RuntimeError as e:  # CARLA restarting or busy: keep the window, retry
                 with lock:
                     session = close(session)
@@ -219,11 +236,20 @@ def main():
                 time.sleep(1.0)
 
             try:
-                screen.blit(pygame.surfarray.make_surface(frames.get_nowait()), (0, 0))
+                img = pygame.surfarray.make_surface(frames.get_nowait())
+                last_frame = pygame.transform.smoothscale(img, screen.get_size()) \
+                    if img.get_size() != screen.get_size() else img
             except queue.Empty:
                 pass
-            if status:
-                screen.blit(font.render(status, True, (255, 255, 0), (0, 0, 0)), (10, 10))
+            if last_frame is not None:
+                screen.blit(last_frame, (0, 0))
+            else:
+                screen.fill(booth_hud.rgb(booth_hud.C["bg"]))
+            if args.no_hud:
+                if status:
+                    hud.text(status, hud.f_small, (255, 255, 0), (10, 10))
+            else:
+                hud.draw(hud_state, car, status)
             pygame.display.flip()
     except KeyboardInterrupt:
         return 0
@@ -231,6 +257,7 @@ def main():
         stop.set()
         with lock:
             close(session)
+        booth_hud.stop(hud_state)
         pygame.quit()
 
 

@@ -49,17 +49,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "l3", "takeover_demo"))
 from takeover_demo.odd_scenario import read_scenario_odd, parse_polygon  # noqa: E402
 
 W, H = 1920, 1080
-MRM_STATE = {0: "UNKNOWN", 1: "NORMAL", 2: "MRM_OPERATING", 3: "MRM_SUCCEEDED", 4: "MRM_FAILED"}
-MRM_BEHAVIOR = {0: "UNKNOWN", 1: "NONE", 2: "EMERGENCY_STOP", 3: "COMFORTABLE_STOP", 4: "PULL_OVER"}
-TOR_STATE = {0: "NOT_AVAILABLE", 1: "AVAILABLE", 2: "OPERATING"}
-OP_MODE = {0: "UNKNOWN", 1: "STOP", 2: "AUTONOMOUS", 3: "LOCAL", 4: "REMOTE"}
-CTRL_MODE = {0: "NO_COMMAND", 1: "AUTONOMOUS", 2: "AUTONOMOUS_STEER_ONLY", 3: "AUTONOMOUS_VELOCITY_ONLY",
-             4: "MANUAL", 5: "DISENGAGED", 6: "NOT_READY"}
-WINDOW_S = 10.0  # takeover_request_timeout (mrm_handler.param.yaml)
-
-C = dict(bg="#101418", panel="#1b2128", ink="#f2f4f6", dim="#9aa5b1", green="#2fbf60", amber="#f2a900",
-         red="#e5322d", blue="#3d8bfd", magenta="#d63fd0", grey="#5b6670", road="#3a434d", lane="#6b7682",
-         odd="#2fbf60")
+from booth_labels import (C, CTRL_MODE, MRM_BEHAVIOR, MRM_STATE, OP_MODE,  # noqa: E402
+                          TOR_STATE, WINDOW_S, led as board_led)
 
 
 def wall_text(t):
@@ -305,21 +296,8 @@ class Dash(QtWidgets.QWidget):
         return (time.time() * hz) % 1.0 < 0.5
 
     def led(self, s):
-        """Section 3.2: (colour, blink Hz or 0, words)."""
-        if s.mrm is None:
-            return C["blue"], 1.0, "blue blinking: waiting"
-        state, beh = s.mrm
-        if state == 1:
-            return (C["amber"], 2.5, "amber blinking: take over") if s.tor == 2 else \
-                (C["green"], 0, "green: the island watches")
-        if state == 2:
-            return (C["red"], 2.5, "red blinking: emergency stop") if beh == 2 else \
-                (C["amber"], 0, "amber: stopping gently")
-        if state == 3:
-            return C["red"], 0, "red: stopped, safe"
-        if state == 4:
-            return C["magenta"], 2.5, "magenta blinking: stop failed"
-        return C["grey"], 0, "-"
+        """Section 3.2: (colour, blink Hz or 0, words); booth_labels.led, shared with the chase view."""
+        return board_led(s.mrm, s.tor == 2)
 
     def banner(self, s):
         if s.mrm and s.mrm[0] == 3:
