@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The laptop half of the two-host CARLA ego (`just carla-acb`): acb_bridge and scensim's
-     vehicle agent, without Autoware. Autoware runs on the AGX Orin (`just carla-ego-orin`);
+<!-- The laptop half of the two-host CARLA ego (`just carla::acb`): acb_bridge and scensim's
+     vehicle agent, without Autoware. Autoware runs on the AGX Orin (`just carla::ego-orin`);
      the two meet on rmw_zenoh_cpp, domain 10, through the laptop's router
-     (`just carla-router-laptop`), which is connected to the Orin's (tcp/192.168.71.2:7447).
+     (`just carla::router-laptop`), which is connected to the Orin's (tcp/192.168.71.2:7447).
 
      This is scensim v0.2.1's `just ego-av` cut along its own seam: ego-av launches
      acb_launch carla_simulator.launch.xml, which is two includes, the Autoware profile
@@ -19,13 +19,14 @@
   <arg name="release_notify_endpoint" default="tcp://127.0.0.1:5556"/>
   <arg name="release_ack_endpoint" default="tcp://127.0.0.1:5557"/>
   <arg name="relay" default="tcp://localhost:5560" description="the scenario's agent relay"/>
+  <arg name="allow_manual" default="true" description="accept the driver's MANUAL (the takeover acts; README C2)"/>
 
   <include file="$(find-pkg-share acb_bridge)/launch/acb_bridge.launch.xml">
     <!-- traffic lights are fusion-only (V2X from acb), so the traffic light camera is not spawned -->
     <arg name="disabled_sensors" value="camera6/camera_link"/>
     <arg name="vehicle_config" value="$(find-pkg-share sim_vehicle_spec)/generated/$(var vehicle_model)/carla_sensors.yaml"/>
     <arg name="autoware_spec_hash_file" value="$(find-pkg-share $(var vehicle_model)_description)/config/spec_hash.yaml"/>
-    <!-- CARLA's blueprint physics: `just carla-sim` runs scensim with vehicle_physics:=none -->
+    <!-- CARLA's blueprint physics: `just carla::sim` runs scensim with vehicle_physics:=none -->
     <arg name="carla_physics" value="none"/>
     <arg name="carla_physics_mode" value="verify"/>
     <!-- The pedal maps MUST match that physics, so they are the blueprint's, given explicitly.
@@ -39,6 +40,7 @@
     <arg name="carla_address" value="$(var carla_host)"/>
     <arg name="carla_port" value="$(var carla_port)"/>
     <arg name="vehicle_name" value="hero"/>
+    <arg name="allow_manual" value="$(var allow_manual)"/>
     <arg name="publish_clock" value="true"/>
     <!-- the agent initializes localization at the scenario's start pose (ego-av's default) -->
     <arg name="seed_localization_on_attach" value="false"/>

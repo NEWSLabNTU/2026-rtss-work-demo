@@ -8,7 +8,15 @@
 // guards) with `autonomous &= !odd_exit`, same type and QoS (depth 1,
 // reliable, volatile), at 10 Hz from its own timer, while that sample is
 // younger than raw_max_age_ms (1000); once it is older, nothing: a stalled or
-// dead converter still stops the stream, 1 s later. The timer, not the raw
+// dead converter still stops the stream, 1 s later.
+//
+// hold_on_clock_stall (default false; the CARLA path sets it): the raw sample's
+// age counts only while /clock is arriving (a /clock gap over clock_stall_ms
+// stops the count). Autoware's converter runs on sim-time timers, so a paused
+// simulator (CARLA in synchronous mode between ticks, the scenario's reset and
+// respawn) silences availability_raw with the whole world frozen; that is not
+// an HPC loss, and the island's loss reaction latches until reboot. A dead
+// Autoware under a running /clock still ages out raw_max_age_ms later. The timer, not the raw
 // sample, sets the island's cadence: Autoware's converter leaves gaps of 400
 // to 700 ms on a loaded host (docs/takeover-trace.md, b1) and a 10 Hz timer
 // hides every one of them under the island's 500 ms timeout.
@@ -72,6 +80,7 @@
 #include <vector>
 
 #include <rclcpp/rclcpp.hpp>
+#include <rosgraph_msgs/msg/clock.hpp>
 #include <std_msgs/msg/bool.hpp>
 #include <tier4_system_msgs/msg/operation_mode_availability.hpp>
 
@@ -257,6 +266,8 @@ public:
     stall_ns_ = declare_parameter<int64_t>("stall_ms", 250) * 1000000LL;
     gap_report_ns_ = declare_parameter<int64_t>("gap_report_ms", 150) * 1000000LL;
     odd_timeout_ns_ = int64_t(declare_parameter<double>("odd_timeout_s", 0.0) * 1e9);
+    hold_ = declare_parameter<bool>("hold_on_clock_stall", false);
+    clock_stall_ns_ = declare_parameter<int64_t>("clock_stall_ms", 250) * 1000000LL;
 
     auto qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().durability_volatile();
     pub_ = create_publisher<Avail>(AVAIL, qos);
@@ -267,6 +278,11 @@ public:
         odd_topic_t_ = mono_ns();
         set_odd(m->data, "/demo/odd/exit", odd_topic_t_);
       });
+    if (hold_) {
+      clock_sub_ = create_subscription<rosgraph_msgs::msg::Clock>(
+        "/clock", rclcpp::QoS(rclcpp::KeepLast(1)).best_effort(),
+        [this](rosgraph_msgs::msg::Clock::ConstSharedPtr) { clock_t_ = mono_ns(); });
+    }
     timer_ = create_wall_timer(std::chrono::nanoseconds(period_ns_), [this] { on_tick(); });
   }
 
@@ -311,6 +327,7 @@ private:
     resume_pending_raw_ = false;
     raw_ = raw;
     raw_t_ = t;
+    run_age_ns_ = 0;
   }
 
   void on_tick()
@@ -338,9 +355,22 @@ private:
         w_.event(t, "stall", nullptr, "tick", "{\"gap_ms\": " + fmt_ms(gap) + "}");
       }
     }
+    const int64_t dt = tick_t_ != 0 ? t - tick_t_ : 0;
     tick_t_ = t;
 
-    const bool fresh = raw_t_ != 0 && t - raw_t_ <= raw_max_age_ns_;
+    bool fresh = raw_t_ != 0 && t - raw_t_ <= raw_max_age_ns_;
+    if (hold_ && raw_t_ != 0) {
+      const bool clock_live = clock_t_ != 0 && t - clock_t_ <= clock_stall_ns_;
+      if (clock_live) {run_age_ns_ += dt;}
+      if (clock_live != clock_live_) {
+        clock_live_ = clock_live;
+        w_.event(t, "clock", nullptr, "/clock",
+          std::string("{\"live\": ") + (clock_live ? "true" : "false") + "}");
+        w_.say(clock_live ? "/clock live: raw age counts" :
+          "/clock stalled: raw age paused, holding the last sample");
+      }
+      fresh = run_age_ns_ <= raw_max_age_ns_;
+    }
     if (fresh != fresh_) {
       fresh_ = fresh;
       w_.event(t, "stale", nullptr, "availability_raw",
@@ -383,6 +413,7 @@ private:
   rclcpp::Publisher<Avail>::SharedPtr pub_;
   rclcpp::Subscription<Avail>::SharedPtr raw_sub_;
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr odd_sub_;
+  rclcpp::Subscription<rosgraph_msgs::msg::Clock>::SharedPtr clock_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
 
   int64_t period_ns_{}, raw_max_age_ns_{}, stall_ns_{}, gap_report_ns_{}, odd_timeout_ns_{};
@@ -390,6 +421,9 @@ private:
   int64_t raw_t_{0}, tick_t_{0}, last_pub_t_{0}, odd_topic_t_{0};
   bool odd_exit_{false}, fresh_{false}, have_last_{false}, last_auto_{false};
   bool resume_pending_raw_{false};
+  bool hold_{false}, clock_live_{false};
+  int64_t clock_stall_ns_{}, run_age_ns_{0};
+  std::atomic<int64_t> clock_t_{0};
   uint64_t n_{0}, gaps_over_{0}, resumes_{0};
   int64_t max_pub_gap_{0}, max_tick_gap_{0}, max_raw_gap_{0};
 };

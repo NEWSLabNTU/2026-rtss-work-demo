@@ -10,12 +10,13 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(rosgraph_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(tier4_system_msgs REQUIRED)
 find_package(Threads REQUIRED)
 
 add_executable(availability_gate src/availability_gate.cpp)
-ament_target_dependencies(availability_gate rclcpp std_msgs tier4_system_msgs)
+ament_target_dependencies(availability_gate rclcpp rosgraph_msgs std_msgs tier4_system_msgs)
 target_link_libraries(availability_gate Threads::Threads)
 
 install(TARGETS availability_gate DESTINATION lib/${PROJECT_NAME})
