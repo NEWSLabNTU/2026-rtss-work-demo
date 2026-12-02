@@ -15,6 +15,7 @@
   <arg name="takeover_request_timeout" default="10.0" description="takeover window, s (phase-8 decision 3)"/>
   <arg name="driver_button" default="true" description="false when the button runs in its own terminal (ros2 run)"/>
   <arg name="graph_watcher" default="true"/>
+  <arg name="viz" default="false" description="booth_viz: RViz markers for visitors (ODD polygon, state label, the island LED mirrored)"/>
   <arg name="hold_on_clock_stall" default="false" description="the gate pauses the raw sample's age while /clock is stalled (a paused simulator is not an HPC loss; the CARLA path)"/>
 
   <node pkg="takeover_demo" exec="odd_monitor" name="odd_monitor" output="screen">
@@ -52,5 +53,9 @@
 
   <node if="$(var graph_watcher)" pkg="takeover_demo" exec="graph_watcher" name="graph_watcher" output="screen">
     <param name="period_s" value="0.1"/>
+  </node>
+
+  <node if="$(var viz)" pkg="takeover_demo" exec="booth_viz" name="booth_viz" output="screen">
+    <param name="scenario_file" value="$(var scenario_file)" type="str"/>
   </node>
 </launch>

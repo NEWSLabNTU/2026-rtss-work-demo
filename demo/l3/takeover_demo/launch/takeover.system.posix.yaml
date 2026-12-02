@@ -1,0 +1,17 @@
+# Scheduling platform file for takeover.launch.xml (play_launch `--sched`).
+#
+# Only the availability gate is real-time: the island reads more than 0.5 s of
+# silence on /system/operation_mode/availability as the HPC lost and latches its
+# safe state until reboot, and the gate is the one process between Autoware's
+# availability and that stream. SCHED_FIFO 20 is the priority gate-rt asks for
+# (GATE_RTPRIO); the stall the gate fixed was file I/O, not the run queue
+# (docs/takeover-trace.md), so this is margin.
+#
+# play_launch applies it through its capped RT helper (`play_launch setcap`,
+# CAP_SYS_NICE), so the rtprio limit of the launching session does not matter.
+# Every other node stays in the default non-RT task.
+target: posix
+priority_assignment: manual
+
+overrides:
+  availability_gate: { priority: 20, sched_class: SCHED_FIFO }

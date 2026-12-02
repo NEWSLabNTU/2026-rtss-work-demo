@@ -241,6 +241,34 @@ run_play_launch() {
   python3 -m pip install --user -q --upgrade "play_launch==$want"
 }
 
+# Autoware's RViz look: /opt/autoware/1.5.0/theme holds a qt5ct.conf template whose
+# `stylesheets=autoware_stylesheet_path` names autoware.qss, and autoware-env sets
+# QT_QPA_PLATFORMTHEME=qt5ct; Autoware's ansible installs the template into
+# ~/.config/qt5ct with the path filled in, plus the Roboto font it names.
+AW_THEME=/opt/autoware/1.5.0/theme
+QT5CT_CONF="$HOME/.config/qt5ct/qt5ct.conf"
+AW_QSS="$HOME/.config/qt5ct/autoware.qss"  # autoware.qss with its icons_path filled in
+step autoware-theme "orin" "Autoware's RViz theme: qt5ct + Roboto, ~/.config/qt5ct from $AW_THEME; wmctrl (the booth maximizes RViz)"
+check_autoware_theme() {
+  pkg_ok qt5ct && pkg_ok fonts-roboto && pkg_ok wmctrl && grep -qF "stylesheets=$AW_QSS" "$QT5CT_CONF" 2>/dev/null \
+    && [ -f "$AW_QSS" ] && ! grep -q '/icons_path/' "$AW_QSS"
+}
+run_autoware_theme() {
+  pkg_ok qt5ct && pkg_ok fonts-roboto && pkg_ok wmctrl || apt_install qt5ct fonts-roboto wmctrl
+  mkdir -p "$(dirname "$QT5CT_CONF")"
+  [ -f "$QT5CT_CONF" ] && ! grep -qF "$AW_QSS" "$QT5CT_CONF" && cp "$QT5CT_CONF" "$QT5CT_CONF.bak"
+  sed "s|/icons_path/|$AW_THEME/autoware-rviz-icons/|g" "$AW_THEME/autoware.qss" > "$AW_QSS"
+  sed "s|autoware_stylesheet_path|$AW_QSS|" "$AW_THEME/qt5ct.conf" > "$QT5CT_CONF"
+}
+
+# The booth runs takeover_demo under play_launch --sched, which applies the gate's
+# SCHED_FIFO 20 through play_launch's RT helper. A file capability is bound to the
+# binary's contents, so every play_launch install or upgrade needs this step again.
+step play-launch-caps "orin" "CAP_SYS_NICE on play_launch's RT helper (the gate's SCHED_FIFO 20; again after each play_launch install)"
+rt_helper() { echo "$(python3 -c 'import os, play_launch; print(os.path.dirname(play_launch.__file__))' 2>/dev/null)/dist/humble/bin/play_launch_rt_helper"; }
+check_play_launch_caps() { /usr/sbin/getcap "$(rt_helper)" 2>/dev/null | grep -q cap_sys_nice; }
+run_play_launch_caps() { PATH="$PATH:/usr/sbin:/sbin" play_launch setcap; }
+
 step rtprio "orin" "rtprio 20 + unlimited memlock for $USER (the availability gate's SCHED_FIFO 20)"
 RT_CONF=/etc/security/limits.d/rtss-demo.conf
 rt_text() { printf '%s - rtprio 20\n%s - memlock unlimited\n' "$USER" "$USER"; }

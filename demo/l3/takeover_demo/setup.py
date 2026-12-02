@@ -10,6 +10,7 @@ NODES = [
     'hazard_relay',
     'graph_watcher',
     'scenario',
+    'booth_viz',
 ]
 
 setup(

@@ -156,12 +156,19 @@ carla_up() {
 }
 carla_down() { for p in carla-view acb carla-sim router carla-server; do stop laptop "$p"; done; }
 
-# The units inherit the user manager's limits, not limits.d: a manager started before
-# setup.sh's rtprio step runs gate-rt at SCHED_OTHER. A reboot (with linger) fixes it.
-rt_check() {
-  local m; m=$(pgrep -u "$USER" -x systemd | head -1)
-  awk '/Max realtime priority/ {exit !($5 >= 20)}' "/proc/$m/limits" 2>/dev/null \
-    || say "WARNING: the user systemd manager has rtprio < 20: gate-rt will run SCHED_OTHER. Reboot the Orin (setup.sh linger + rtprio first)."
+# The gate's real scheduling, every thread: carla::takeover runs it under
+# play_launch --sched (SCHED_FIFO 20 through the capped RT helper).
+gate_rt_check() {
+  local pid t=0
+  until pid=$(pgrep -u "$USER" -x availability_ga); do
+    t=$((t + 1)); [ $t -ge 30 ] && { say "WARNING: no availability gate after 30 s"; return; }; sleep 1
+  done
+  sleep 2  # the helper applies after the spawn
+  if ps -L -o cls=,rtprio= -p "$pid" | awk '$1 != "FF" || $2 != 20 {bad=1} END {exit bad}'; then
+    say "gate pid $pid: SCHED_FIFO 20 on all $(ps -L -o tid= -p "$pid" | wc -l) threads"
+  else
+    say "WARNING: gate pid $pid is not SCHED_FIFO 20 on every thread ($(ps -L -o cls=,rtprio= -p "$pid" | sort | uniq -c | xargs)). Grant the RT helper: play_launch setcap"
+  fi
 }
 map_ok() {
   local f t=0
@@ -173,7 +180,6 @@ map_ok() {
   return 1
 }
 autoware_up() {
-  rt_check
   alive orin router || autoware_router_up
   local try
   for try in 1 2 3; do
@@ -189,6 +195,7 @@ autoware_up() {
     [ $try = 3 ] && die "Autoware's planner never got the map in 3 starts"
   done
   start orin takeover - just carla::takeover "scenario_file:=$REPO/$BOOTH_XOSC"
+  gate_rt_check
   start orin rviz "$DISPLAY_ORIN" just carla::rviz
   # The encore's HPC-loss button, pressed by the laptop's SSv2 over UDP.
   start orin act - python3 -u tools/booth/act_listener.py --port "$ACT_PORT" --allow "${LAPTOP#*@}"
@@ -249,6 +256,7 @@ scenario() {
   board_reset
   local t=0; until board_nodes_ok; do t=$((t + 5)); [ $t -ge 60 ] && die "no island nodes after the reset"; sleep 5; done
   start orin takeover - just carla::takeover $odd
+  gate_rt_check
   sleep 5
   alive orin act || start orin act - python3 -u tools/booth/act_listener.py --port "$ACT_PORT" --allow "${LAPTOP#*@}"
   # The encore's CustomCommandAction runs $SAI_ACT_TRIGGER hpc-loss on the laptop.

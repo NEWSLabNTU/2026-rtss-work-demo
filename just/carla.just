@@ -152,12 +152,11 @@ ego-orin *args="":
 
 # RViz for the two-host ego on the Orin's display (VNC_DISPLAY, default :1; blocks). two-host
 # The CARLA car's vehicle_info (tesla_model3), sim time from acb's /clock.
-rviz config="/opt/autoware/1.5.0/share/autoware_launch/rviz/autoware.rviz":
+rviz config="demo/carla/rviz/booth.rviz":
     #!/usr/bin/env bash
     vi="{{SCENSIM_DIR}}/install/tesla_model3_description/share/tesla_model3_description/config/vehicle_info.param.yaml"
     [ -f "$vi" ] || { echo "carla::rviz: no $vi (setup.sh --run scensim-orin)" >&2; exit 1; }
-    DISPLAY="{{VNC_DISPLAY}}" just l3::_host "source demo/l3/container/bin/l3-env; export QT_QPA_PLATFORMTHEME=qt5ct; \
-        exec rviz2 -d {{config}} --ros-args -p use_sim_time:=true --params-file $vi"
+    DISPLAY="{{VNC_DISPLAY}}" just l3::_host "source demo/l3/container/bin/l3-env; exec bash demo/carla/rviz/booth-rviz.sh {{config}} $vi"
 
 # The ego on rmw_zenoh_cpp, domain 10, the island's overlay, the merged graph (blocks). C1
 ego:
@@ -174,8 +173,12 @@ ego:
     exec just carla::_env "echo \"carla::ego: \$EGO_RMW_IMPLEMENTATION, domain \$EGO_ROS_DOMAIN_ID\"; echo \"carla::ego: args $args\"; exec just -f \"{{SCENSIM_DIR}}/justfile\" ego-av play_launch_args:=\"-c $PWD/demo/carla/play_launch.yaml\" $args"
 
 # takeover_demo beside the CARLA ego: gate, odd_monitor, HMI, hazard relay (blocks). C1
+# Under play_launch so the gate gets SCHED_FIFO 20 from takeover.system.posix.yaml
+# through play_launch's capped RT helper (`play_launch setcap` once per install),
+# whatever the session's rtprio limit. No interception shim in the gate's
+# publish path; node logs in build/l3-host-ws/play_log/takeover/latest/node/.
 takeover *args="":
-    just l3::_host 'exec bash demo/l3/container/bin/l3-takeover driver_button:=false hold_on_clock_stall:=true {{args}}'
+    just l3::_host 'source demo/l3/container/bin/l3-env; exec play_launch launch --disable-web-ui --disable-diagnostics --interception off --log-dir "$L3_LOG_DIR/takeover" --sched "$(ros2 pkg prefix takeover_demo)/share/takeover_demo/launch/takeover.system.posix.yaml" --sched-apply warn takeover_demo takeover.launch.xml driver_button:=false hold_on_clock_stall:=true viz:=true {{args}}'
 
 # One SSv2 scenario against the zenoh ego (scensim `just scenario-direct`; junit in $OUTPUT_DIR, default /tmp). C1
 scenario xosc:
