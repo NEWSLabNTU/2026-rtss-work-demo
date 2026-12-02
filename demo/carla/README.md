@@ -6,7 +6,7 @@ Design and plan: `docs/design/carla-island-demo.md` (units C1-C8). Recipes:
 carla-scenario-bridge, CSB in the older notes below) and its submodule
 autoware_carla_bridge (acb): a source checkout at tag `v0.2.1`, default
 `../scensim` beside this repo, override with `SCENSIM_DIR` (`CSB_DIR`, the
-old name, is still read). `just carla-check` verifies it (section "scensim
+old name, is still read). `just carla::check` verifies it (section "scensim
 v0.2.1" below).
 
 | path | what | unit |
@@ -45,11 +45,11 @@ What this sets on scensim (its justfile's `run`, `ego-av`,
 `scenario-direct`): two host settings in the environment,
 `EGO_ROS_DOMAIN_ID` and `EGO_RMW_IMPLEMENTATION` (the scenario's readiness
 check reads both, so it finds the ego), and the rest as recipe arguments:
-`carla-server` passes acb's run.sh `map:=Town01 render:=offscreen`,
-`carla-sim` passes `run` `ego_launch:=none`, `carla-ego` passes ego-av
+`carla::server` passes acb's run.sh `map:=Town01 render:=offscreen`,
+`carla::sim` passes `run` `ego_launch:=none`, `carla::ego` passes ego-av
 `overlay:=`, `container_mode:=observable`, `play_launch_args:="-c
 demo/carla/play_launch.yaml"` and the two launch arguments above, and
-`carla-scenario` passes `scenario-direct` `output_directory:=$OUTPUT_DIR`.
+`carla::scenario` passes `scenario-direct` `output_directory:=$OUTPUT_DIR`.
 scensim refuses the old variables by name (`MAP_NAME`, `EGO_OVERLAY`,
 `LAUNCH_RVIZ`, `OUTPUT_DIR`, `CARLA_RENDER`, ...). `scenario-direct` brings
 up what is missing (its `scripts/carla_up.sh`) and reuses the stacks these
@@ -63,28 +63,28 @@ it reaches the ego only through the agent relay (TCP 5560).
 ### Once
 
 ```sh
-just l3-host-ws        # the overlay + takeover_demo -> build/l3-host-ws
-just carla-rclcpp      # patched librclcpp for the host's rclcpp version -> build/l3-host-rclcpp
+just l3::host-ws        # the overlay + takeover_demo -> build/l3-host-ws
+just carla::rclcpp      # patched librclcpp for the host's rclcpp version -> build/l3-host-rclcpp
 # scensim v0.2.1 checked out, built and its maps fetched (section "scensim v0.2.1")
-just carla-check       # the checkout is v0.2.1, built, Town01 staged
+just carla::check       # the checkout is v0.2.1, built, Town01 staged
 ```
 
 ### Run (one terminal each, in order)
 
 ```sh
-just carla-server      # 1. CARLA 0.9.16 offscreen, Town01 (CARLA_DIR, default ~/carla-0.9.16); RPC up in 1-2 min
-just l3-router         # 2. the stock rmw_zenohd, 7447
-just carla-sim         # 3. csb bridge + agent relay (Cyclone domain 9, web 8084)
-just carla-ego         # 4. the ego; wait for "Startup complete ... composable 125/125"
-just carla-takeover    # 5. availability_gate, odd_monitor, takeover_hmi, hazard_relay, graph_watcher
-just carla-standin     # 6. ONLY with no island attached (below)
-just carla-scenario $SCENSIM_DIR/src/scensim_examples/scenarios/basic/town01_ego_drive.xosc
+just carla::server      # 1. CARLA 0.9.16 offscreen, Town01 (CARLA_DIR, default ~/carla-0.9.16); RPC up in 1-2 min
+just l3::router         # 2. the stock rmw_zenohd, 7447
+just carla::sim         # 3. csb bridge + agent relay (Cyclone domain 9, web 8084)
+just carla::ego         # 4. the ego; wait for "Startup complete ... composable 125/125"
+just carla::takeover    # 5. availability_gate, odd_monitor, takeover_hmi, hazard_relay, graph_watcher
+just carla::standin     # 6. ONLY with no island attached (below)
+just carla::scenario $SCENSIM_DIR/src/scensim_examples/scenarios/basic/town01_ego_drive.xosc
                        # 7. one scenario; junit in $OUTPUT_DIR/scenario_test_runner/result.junit.xml
-just l3-nodes          # the domain-10 graph (no mrm_handler / mrm_*_stop_operator)
+just l3::nodes          # the domain-10 graph (no mrm_handler / mrm_*_stop_operator)
 ```
 
 Stop in reverse order (Ctrl-C each); CARLA last. Under zenoh, bound any
-`ros2 topic hz` with `timeout -s INT -k 5 <secs>`: it ignores SIGTERM. `carla-ego` refuses to start
+`ros2 topic hz` with `timeout -s INT -k 5 <secs>`: it ignores SIGTERM. `carla::ego` refuses to start
 without the router. Extra arguments for the ego go in
 `CARLA_EGO_ARGS="name:=value ..."` (ego-av's or the launch file's; last, so
 they win, e.g. `container_mode:=isolated`).
@@ -99,11 +99,11 @@ they win, e.g. `container_mode:=isolated`).
    PLANNING until SSv2 gives up ("waited for the Autoware state to transition
    to WAITING_FOR_ENGAGE ... The current Autoware state is PLANNING"). With
    the island attached the island publishes both; without it, run
-   `just carla-standin` (mrm_state NORMAL at 10 Hz, the emergency operator's
+   `just carla::standin` (mrm_state NORMAL at 10 Hz, the emergency operator's
    idle pass-through at 30 Hz; it never reacts). Never run it beside an island.
 2. **Trap 2b of demo/l3 on the host's rclcpp 16.0.21.** behavior_path_planner
    went silent on the first route ("New uuid route is received. Resetting
-   modules.", then no path), every scenario. `just carla-rclcpp` builds the L3
+   modules.", then no path), every scenario. `just carla::rclcpp` builds the L3
    image's patch over the host's version; `ego-overlay.bash` puts it first on
    `LD_LIBRARY_PATH` for the ego only (checked with `ldd`: both Autoware's
    libraries and play_launch's `component_node` resolve to it) and refuses to
@@ -120,7 +120,7 @@ they win, e.g. `container_mode:=isolated`).
    within the scenario's 180 s. `play_launch.yaml` makes play_launch pace the
    start (16 processes at a time) and cancel and reload a composable alive at
    zero CPU after 90 s (it did, once: `lanelet2_map_visualization stalled at
-   90s ... cancelled and confirmed gone -- reloading`), and `carla-ego` runs
+   90s ... cancelled and confirmed gone -- reloading`), and `carla::ego` runs
    observable mode (one process per container): 6 of 6 starts clean, all
    125 composables, no stall. Evidence: the C1 row of the design doc.
 4. **`ros2 topic hz` under zenoh ignores SIGTERM**: bound it with
@@ -138,7 +138,7 @@ they win, e.g. `container_mode:=isolated`).
 
 ### Traps found moving to swb 279a7b5 (2026-11-04)
 
-21. **swb refuses the old variables.** `carla-server` died at once on
+21. **swb refuses the old variables.** `carla::server` died at once on
     `CARLA_RENDER is no longer read; pass render:=offscreen|window
     instead`, so CARLA never served 2000 and run-board timed out at 360 s.
     The recipes pass arguments now (C1 above).
@@ -187,7 +187,7 @@ they win, e.g. `container_mode:=isolated`).
 
 The demo runs on scensim tag `v0.2.1` (`72939722`), recorded in
 `just/carla.just` as `SCENSIM_REF` / `SCENSIM_SHA` and checked by
-`just carla-check`. Set it up once, on a disk with room (the build is about
+`just carla::check`. Set it up once, on a disk with room (the build is about
 17 GB with its maps; not /home on this host):
 
 ```sh
@@ -200,17 +200,17 @@ git -C ../scensim submodule update --init --recursive \
     src/autoware_carla_bridge src/autoware_sim_vehicle
 (cd ../scensim && just build)          # ~7 min here; Autoware 1.5.0 under /opt/autoware/1.5.0
 (cd ../scensim && SCENSIM_XODR_DIR=$CARLA_DIR/CarlaUE4/Content/Carla/Maps/OpenDrive just download-maps)   # 313 MB
-just carla-check
+just carla::check
 ```
 
 What changed for the demo's recipes (old CSB/swb recipe -> scensim v0.2.1):
 
 | demo recipe | before (swb c203016 / 279a7b5) | scensim v0.2.1 |
 |---|---|---|
-| `carla-server` | acb `third_party/carla/run.sh map:=Town01 render:=offscreen` | the same script, still in acb (scensim's `just carla-start` wraps it in a systemd user unit; run-board needs the foreground process group, so not used) |
-| `carla-sim` | `just run` (bridge + relay) | `just run ego_launch:=none vehicle_physics:=none` (`run` starts an ego of its own unless told not to) |
-| `carla-ego` | `just ego-av ...` | `just ego-av ...`, same arguments |
-| `carla-scenario` | `just scenario <xosc> output_directory:=` | `just scenario-direct <xosc> output_directory:=` (`just scenario` is the testbench workflow now and refuses `output_directory:=`); junit still at `$OUTPUT_DIR/scenario_test_runner/result.junit.xml` |
+| `carla::server` | acb `third_party/carla/run.sh map:=Town01 render:=offscreen` | the same script, still in acb (scensim's `just carla-start` wraps it in a systemd user unit; run-board needs the foreground process group, so not used) |
+| `carla::sim` | `just run` (bridge + relay) | `just run ego_launch:=none vehicle_physics:=none` (`run` starts an ego of its own unless told not to) |
+| `carla::ego` | `just ego-av ...` | `just ego-av ...`, same arguments |
+| `carla::scenario` | `just scenario <xosc> output_directory:=` | `just scenario-direct <xosc> output_directory:=` (`just scenario` is the testbench workflow now and refuses `output_directory:=`); junit still at `$OUTPUT_DIR/scenario_test_runner/result.junit.xml` |
 
 Not on scensim's user workflow (the pip release, a testbench and
 `scensim run`), because v0.2.1's testbench cannot run this ego: an
@@ -231,15 +231,31 @@ Traps found moving to scensim v0.2.1 (2026-12-02):
     Autoware commanded 4.17 m/s and -1.0 m/s^2 (stock `just ego-av` on
     Cyclone too, not only the zenoh ego), and SSv2 ended act a's scenario
     with `current velocity (which is 7.05868) is out of range (which is
-    [-7, 7])`. `carla-sim` passes `vehicle_physics:=none`: the ego cruises
+    [-7, 7])`. `carla::sim` passes `vehicle_physics:=none`: the ego cruises
     at 4.15-4.17 m/s again, and act a's scenario passed on the stock ego
     and on the demo's zenoh ego (junit failures=0 errors=0).
 27. **One scenario per ego stack.** `scenario-direct` refuses an ego that
     already ran one: `this ego stack already ran a scenario (pid ...);
     restart it` (scensim 077 G64). run-board starts its own ego per act;
-    by hand, restart `carla-ego` between scenarios. Restart
-    `carla-takeover` too: its gate keeps the last run's ODD exit, holds
+    by hand, restart `carla::ego` between scenarios. Restart
+    `carla::takeover` too: its gate keeps the last run's ODD exit, holds
     autonomous unavailable, and the next scenario waits in PLANNING.
+28. **A paused world reads as an HPC loss, and the island latches.** scensim
+    runs CARLA synchronous: nothing ticks it during the scenario's reset and
+    respawn, or between scenarios. Then /clock stops, Autoware's availability
+    converter (sim-time timers) stops, and after raw_max_age_ms the gate goes
+    silent. The island's reaction hook latches the safe state until reboot.
+    Act a #3/#4 on the two-host booth (2026-12-02) sat in
+    MRM_SUCCEEDED/EMERGENCY_STOP for the whole act with Autoware AUTONOMOUS
+    (`violations.py supervisor`: "LATCHED by the executor's reaction hook").
+    `carla::takeover` now runs the gate with `hold_on_clock_stall:=true`: the
+    raw sample's age counts only while /clock arrives. The cost: while /clock
+    is stopped (CARLA or the laptop gone, the scenario paused), the island
+    cannot see an HPC loss. Keep that out of any safety claim. The encore's
+    HPC-loss trigger must fire under a live /clock, and the planning-sim path
+    (`l3::*`, run-board `--sim planning`) keeps the default, false. Reset the
+    board before each scenario (`booth::scenario` does) so an earlier latch
+    cannot carry over.
 
 ## C2: a driver's takeover in acb (`allow_manual`)
 
@@ -251,13 +267,13 @@ speed (pure pursuit on CARLA's lane waypoints) until AUTONOMOUS is asked
 for or the next vehicle session starts. `honor_emergency_cmd` (default
 false) is a launch argument too: false is what the design called
 `emergency_full_brake:=false`, the MRM operator's command through the
-pedal maps. By hand: `CARLA_EGO_ARGS="allow_manual:=true" just carla-ego`;
+pedal maps. By hand: `CARLA_EGO_ARGS="allow_manual:=true" just carla::ego`;
 run-board.sh `--sim carla` always passes it.
 
 ## C3: an act on the board with CARLA
 
 ```sh
-# once, as for C1 (just l3-host-ws, just carla-rclcpp, CSB built), and the board image
+# once, as for C1 (just l3::host-ws, just carla::rclcpp, CSB built), and the board image
 tools/eval/run-board.sh --sim carla --elf <zephyr.elf> encore <run-id>
 tools/eval/run-board.sh --sim carla --elf <zephyr.elf> b <run-id>
 tools/eval/run-board.sh --sim carla --elf <zephyr.elf> a <run-id>
@@ -265,7 +281,7 @@ tools/eval/run-board.sh --sim carla --elf <zephyr.elf> a <run-id>
 
 Nothing else may be up: no CARLA (2000), csb (5560), Traffic Manager
 (8000), router or gateway; preflight refuses otherwise. Do not run
-`just carla-standin` beside the board. One act takes 8-10 minutes, most
+`just carla::standin` beside the board. One act takes 8-10 minutes, most
 of it CARLA's start (up to 270 s) and the scenario's localization and engage
 (60-90 s). The SUMMARY line ends with `sim carla, RTF <r>, SSv2 junit
 <v>`; the run directory adds `carla.log`, `csb.log`, `ssv2.log`,
@@ -441,8 +457,8 @@ just island::board-buttons          # Ctrl-C to stop
 It prints every pad edge read straight from the SIUL2 input registers
 (`pad SW1 DOWN` / `up`): that is the check of the buttons themselves, and
 it needs nothing but the image running. With the island's link up (the
-handler ticks only once the island has joined; `just l3-router` and `just
-l3-peer`, or between acts of a `--keep-link` chain) it also prints the
+handler ticks only once the island has joined; `just l3::router` and `just
+l3::peer`, or between acts of a `--keep-link` chain) it also prints the
 island's debounced level (`island SW1 down`) and each press the island
 records, with accepted/ignored and its state, e.g. `island press SW2
 ignored (not NORMAL) ... state=MRM_OPERATING/EMERGENCY_STOP` (with no
@@ -456,9 +472,9 @@ dead firmware path.
 19. **fuser hangs behind a filesystem walk.** A `find /` that had walked
     into the sshfs NAS held about 1,900 directory fds there; fuser stat()s
     every open file of every process, and on the gateway tty it ran over
-    10 minutes, so `just l3-peer` (and run-board's preflight) refused.
+    10 minutes, so `just l3::peer` (and run-board's preflight) refused.
     `scripts/tty-holders.sh` finds the tty's holders with readlink on
-    /proc/<pid>/fd only (0.03 s with the walk running); l3-peer,
+    /proc/<pid>/fd only (0.03 s with the walk running); l3::peer,
     board-peer and run-board use it.
 20. **A press must last about 200 ms.** The island reads the buttons once
     per 100 ms tick and wants two ticks in a row; a tap shorter than a
@@ -467,13 +483,13 @@ dead firmware path.
 ## C8: the proof cast (re-recording it)
 
 ```sh
-just carla-cast-display        # once: TurboVNC :3, 1920x1080, no desktop (removes a stale ~/.vnc pid file)
-just carla-cast --no-flash --elf <booth or gate elf> b cast-b<N>   # one act, recorded
-just carla-cast --no-flash --elf <elf> a cast-a<N>
+just carla::cast-display        # once: TurboVNC :3, 1920x1080, no desktop (removes a stale ~/.vnc pid file)
+just carla::cast --no-flash --elf <booth or gate elf> b cast-b<N>   # one act, recorded
+just carla::cast --no-flash --elf <elf> a cast-a<N>
 /opt/TurboVNC/bin/vncserver -kill :3                             # when done
 ```
 
-`carla-cast` runs `demo/carla/cast.sh` under `scripts/ienv.sh`. It starts
+`carla::cast` runs `demo/carla/cast.sh` under `scripts/ienv.sh`. It starts
 `tools/eval/run-board.sh --sim carla` with the arguments given, the
 dashboard (`cast_dashboard.py`) on the display at run-board's step 6, and
 `ffmpeg -f x11grab` from step 7 (the scenario starts) to `CAST_TAIL` (8) s

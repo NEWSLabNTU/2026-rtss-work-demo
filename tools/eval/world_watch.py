@@ -7,11 +7,11 @@
 run-board.sh --sim carla starts it beside the act (step 7). Every
 --every seconds it checks what the act needs to be able to drive:
 
-  - CARLA: its process group (just carla-server) has a live member;
-  - the scenario side: just carla-sim's log has no `[node:/swb_carla_world]`
+  - CARLA: its process group (just carla::server) has a live member;
+  - the scenario side: just carla::sim's log has no `[node:/swb_carla_world]`
     or `[node:/scenario_world_bridge] Exited with code <n>` (play_launch's
     line; the world server exits 75 when CARLA went away or hung);
-  - the SSv2 scenario (just carla-scenario) is still running.
+  - the SSv2 scenario (just carla::scenario) is still running.
 
 The first time one fails it writes one line, every failure seen at that
 check joined by "; ", to --out (written to a temporary name, then renamed,
@@ -72,7 +72,7 @@ def carla_why(log):
     """The line of carla.log that says how CARLA ended, if one does."""
     t = read(log) or ""
     for pat in (r"terminating with uncaught exception[^\n]*", r"Signal \d+ caught", r"Segmentation fault[^\n]*",
-                r"Aborted[^\n]*", r"error: recipe `carla-server`[^\n]*"):
+                r"Aborted[^\n]*", r"error: recipe `(?:carla-)?server`[^\n]*"):
         m = re.findall(pat, t)
         if m:
             return m[-1].split("CommonUnixCrashHandler")[0].strip()
@@ -148,7 +148,7 @@ def selftest(chk):
         with open(c, "w") as f:  # tcm-b4's carla.log
             f.write("terminating with uncaught exception of type clmdep_msgpack::v1::type_error: std::bad_cast"
                     "CommonUnixCrashHandler: Signal=6\nSignal 6 caught.\nAborted (core dumped)\n"
-                    "error: recipe `carla-server` failed with exit code 134\n")
+                    "error: recipe `server` failed with exit code 134\n")
         got = carla_why(c)
         chk(f"world_watch: how CARLA ended: {got}",
             got == "terminating with uncaught exception of type clmdep_msgpack::v1::type_error: std::bad_cast")

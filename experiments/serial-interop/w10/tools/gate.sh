@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # gate.sh NAME ELF SOAK NMID
 # phase8-W10 late-join gate. The board is HALTED first, so the gateway comes up with no island.
-# Then: a stand-in stock router (STOCKPORT, default 7471), the island gateway (`just l3-peer`,
+# Then: a stand-in stock router (STOCKPORT, default 7471), the island gateway (`just l3::peer`,
 # from the W10 island worktree, 921600, the FTDI by-id path or a socat tap when TAP=1),
 # every contracted input at its contract rate through the stock router, PRE seconds of inputs
 # flowing, THEN the board reset (cold join), SOAK seconds, and NMID more resets each followed
 # by SOAK seconds (mid-run resets: the gateway still holds the old session).
 set -u
 S="$(cd "$(dirname "$0")" && pwd)"; W="$(dirname "$S")"
-ISL=${ISL:-$(cd "$S/../../../.." && pwd)}   # the island checkout whose `just l3-peer` runs
+ISL=${ISL:-$(cd "$S/../../../.." && pwd)}   # the island checkout whose `just l3::peer` runs
 name=$1 elf=$2 soak=$3 nmid=$4
 R=$W/runs/$name; mkdir -p "$R"
 TTY=/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_B001UCTE-if00-port0
@@ -33,7 +33,7 @@ else
   GWTTY=$TTY
 fi
 ( cd "$ISL" && L3_PEER_RUST_LOG=${L3_PEER_RUST_LOG:-zenoh=info,zenoh_transport=debug} \
-    just l3-peer "$GWTTY" 921600 tcp/127.0.0.1:$SP $GP "$R/router.log" ) > "$R/l3-peer.stdout" 2>&1 & GWPID=$!
+    just l3::peer "$GWTTY" 921600 tcp/127.0.0.1:$SP $GP "$R/router.log" ) > "$R/l3-peer.stdout" 2>&1 & GWPID=$!
 for i in $(seq 120); do grep -q "reached at: serial" "$R/router.log" 2>/dev/null && break; sleep 0.5; done
 grep -q "reached at: serial" "$R/router.log" || { echo "gateway did not come up"; exit 1; }
 total=$(( soak * (1 + nmid) ))

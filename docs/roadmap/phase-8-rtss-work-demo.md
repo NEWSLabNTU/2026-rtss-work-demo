@@ -264,7 +264,7 @@ contract, untouched since 2026-08-14; a new repository would duplicate the
 port and cut the provenance trail the deck cites (D). Plan: merge
 `contract-params` into `main` (51 commits ahead), then add `demo/l3/`
 (container, takeover package, scenario scripts), `tools/timeline/`,
-`just/l3-demo.just`, and a first CI that runs `play_launch check` on the
+`just/l3.just`, and a first CI that runs `play_launch check` on the
 contracts and builds the QEMU image.
 
 ## 4. Gaps, ranked, with their owner
@@ -290,7 +290,7 @@ ASCII, one git writer per repository, nano-ros through PRs with auto-merge,
 the others by fast-forward push once implementation starts.
 
 - **W0 - merge and scaffold.** `contract-params` into `main`; `demo/l3/`,
-  `tools/timeline/`, `just/l3-demo.just`; CI: `play_launch check` on every
+  `tools/timeline/`, `just/l3.just`; CI: `play_launch check` on every
   contract, QEMU build. Gate: green CI on main.
 - **W1 - parameter store without services (nano-ros).** Gate: the island
   image links and boots with `features = []` and no local patch; QEMU first
@@ -317,7 +317,7 @@ the others by fast-forward push once implementation starts.
   1 KiB ring lost while the busy-wait transmit starved the reader, or a
   duplicate `U_TOKEN` from the router); the board's own lease then closes the
   session at 21 s. 921,600 on both ends (the board runs 909,091, -1.36 %; not
-  exact, 0 bad frames); `just l3-peer` + demo/l3/router/island-gateway.json5
+  exact, 0 bad frames); `just l3::peer` + demo/l3/router/island-gateway.json5
   (keep_alive 6, downsampling, liveliness ACL, TX queue 16: the stock queue
   let zenoh 1.8 stop data to the board mid-soak). Soak 600 s, all inputs at
   contract rates, no false emergency, 0 in-run loss; reaction 609.8 ms on the
@@ -391,7 +391,7 @@ the others by fast-forward push once implementation starts.
   tools/eval/run-board.sh; its board steps (pyocd flash, gateway plus
   reset, SWD readout) worked on the first run and needed no change beyond
   the default image and the notes. Heap on the board, island joined to the
-  container Autoware through `just l3-peer`: FirstSpin, PEAK 77,160 of
+  container Autoware through `just l3::peer`: FirstSpin, PEAK 77,160 of
   102,912 B, headroom ok (25,752 spare). It was unchanged after ten acts,
   so the heap stays 102,400. Three single acts and ten consecutive runs
   (a, b, encore cycled; loads 4.0-17.5) gave 13 of 13 VERDICT PASS and
@@ -600,7 +600,7 @@ the others by fast-forward push once implementation starts.
   from 71743c3 (ELF sha256 664592d4..., RAM 290,728 B, 88.72 %). Against
   780195b0 the generated entry changes only the `mrm_state` and
   `takeover_request_state` monitor rows, 110 -> 206 ms. Heap on the
-  board, joined through `just l3-peer`: FirstSpin peak 77,160 of 102,912
+  board, joined through `just l3::peer`: FirstSpin peak 77,160 of 102,912
   B, headroom ok (25,752 spare). Nine acts (a, b, encore x3, load
   2.27-7.93), each flashed and reset under the demo lock: 9/9 VERDICT
   PASS, trace-check PASS, every analysis row PASS against W30's contract

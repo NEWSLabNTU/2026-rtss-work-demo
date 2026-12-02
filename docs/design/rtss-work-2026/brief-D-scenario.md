@@ -637,7 +637,7 @@ Recommended steps:
    - `maps/` (see risk 4).
    - `scenarios/{A..E}.yaml`.
    - `README.md` (the runbook).
-   Recipes go in `just/l3-demo.just`, imported by one line, which is the
+   Recipes go in `just/l3.just`, imported by one line, which is the
    phase-7 protocol.
 3. `tools/timeline/`: `events.py` (schema), `probe.py`, `live.py`,
    `render.py`, `budgets.py`, `board_reader.py`.
@@ -815,7 +815,7 @@ and verdicts that include "entry speed exceeded".
 
 **Repo.** Stay in simple-autoware-safety-island:
 - land contract-params first;
-- add `demo/l3/`, `tools/timeline/` and `just/l3-demo.just`;
+- add `demo/l3/`, `tools/timeline/` and `just/l3.just`;
 - keep docs/demo-l4 and experiments;
 - add the first CI (checks and goldens only).
 

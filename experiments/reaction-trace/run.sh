@@ -22,7 +22,7 @@ mkdir -p build/trace experiments/reaction-trace/runs
 just _not-running demo/.sim.pgid sim && just _not-running demo/.island.pgid island || exit 1
 rm -f tmp_sim.log tmp_island.log
 : > "$out"
-just _trace-meta "$out" build-zephyr/zephyr/zephyr.exe
+just eval::_trace-meta "$out" build-zephyr/zephyr/zephyr.exe
 echo "loadavg_start=$(cut -d' ' -f1-3 /proc/loadavg)" >> "$out.meta"
 start=$(date +%s)
 parallel --lb --halt now,done=1 --termseq TERM,5000,KILL,1000 ::: \

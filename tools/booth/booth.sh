@@ -1,0 +1,248 @@
+#!/usr/bin/env bash
+# The RTSS@Work booth: start, stop and inspect the demo across its three machines,
+# from the AGX Orin.
+#
+#   laptop (192.168.71.1, ssh user@)   CARLA 0.9.16, its router, the scenario side,
+#                                      acb_bridge + vehicle agent, the CARLA view
+#   Orin   (192.168.71.2, this host)   the stock router :7447, Autoware 1.5.0,
+#                                      takeover_demo, RViz, the island gateway
+#   NXP MR-CANHUBK344 (USB on the Orin) the safety island: FT232R zenoh link
+#                                      (ttyUSB0, 921,600) + MCU-LINK (flash, reset)
+#
+# Every long-running part is a systemd --user unit named rtss-<part> on its host:
+# `stop` ends its whole process group (SIGINT, then SIGKILL after a timeout), logs
+# go to build/booth/<part>.log on its host (`booth.sh logs <part>`), and nothing
+# outlives `down`.
+#
+#   booth.sh up                 everything, in dependency order, each step waited for
+#   booth.sh down               everything, in reverse
+#   booth.sh status             every unit, port, the board and /clock
+#   booth.sh carla-up|carla-down        laptop: CARLA + router + scenario side + acb + view
+#   booth.sh autoware-up|autoware-down  Orin: router + Autoware + takeover + RViz
+#   booth.sh island-up|island-down      Orin: island gateway + board reset + node check
+#   booth.sh island-flash               build (if needed) and flash the gate image
+#   booth.sh scenario [xosc]            one SSv2 scenario on the laptop (one per ego start)
+#   booth.sh takeover                   the driver's takeover, once (SPACE / SW1 by script)
+#   booth.sh logs <part> [-f]           build/booth/<part>.log (on its host)
+set -uo pipefail
+
+REPO="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
+ISLAND="$REPO/third-party/safety-island"
+LAPTOP="${BOOTH_LAPTOP:-user@192.168.71.1}"
+LAPTOP_REPO="${BOOTH_LAPTOP_REPO:-2026-rtss-work-demo}"   # relative to the laptop's home
+ORIN_IP="${BOOTH_ORIN_IP:-192.168.71.2}"
+DISPLAY_ORIN="${BOOTH_DISPLAY_ORIN:-:1}"
+DISPLAY_LAPTOP="${BOOTH_DISPLAY_LAPTOP:-:1}"
+# The act's scenario, a path in both checkouts. odd_monitor reads its ODD from it
+# (IslandOddPolygon, IslandOddMaxSpeed); without one it bounds the speed only.
+BOOTH_XOSC="${BOOTH_XOSC:-demo/carla/scenarios/town01_island_takeover.xosc}"
+UNIT_PATH='$HOME/.local/bin:$HOME/.cargo/bin:/snap/bin:/usr/local/bin:/usr/bin:/bin'
+PYOCD="$ISLAND/.venv-board/bin/pyocd"
+
+say()  { printf '[booth] %s\n' "$*"; }
+die()  { printf '[booth] ERROR: %s\n' "$*" >&2; exit 1; }
+
+# ---- running a part as a unit, here or on the laptop --------------------------------
+# on <host> <shell command>: run locally (orin) or over ssh (laptop), in the repo.
+on() {
+  local host="$1"; shift
+  if [ "$host" = orin ]; then (cd "$REPO" && bash -c "$*")
+  else ssh -o BatchMode=yes -o ConnectTimeout=5 "$LAPTOP" "cd $LAPTOP_REPO && $*"; fi
+}
+# start <host> <part> <display|-> <command...>: a transient user unit rtss-<part>.
+start() {
+  local host="$1" part="$2" disp="$3"; shift 3
+  if on "$host" "systemctl --user is-active --quiet rtss-$part"; then say "$host: rtss-$part already running"; return 0; fi
+  # Logs go to build/booth/<part>.log on that host (the previous run's kept as .1):
+  # the user journal is not persistent on every host (the Orin keeps none).
+  on "$host" "systemctl --user reset-failed rtss-$part 2>/dev/null; mkdir -p build/booth; \
+    [ -f build/booth/$part.log ] && mv -f build/booth/$part.log build/booth/$part.log.1; \
+    systemd-run --user --quiet --collect --unit=rtss-$part --working-directory=\"\$PWD\" \
+      -p KillMode=control-group -p KillSignal=SIGINT -p TimeoutStopSec=20 -p SendSIGKILL=yes \
+      -p StandardOutput=append:\"\$PWD/build/booth/$part.log\" -p StandardError=append:\"\$PWD/build/booth/$part.log\" \
+      -E PATH=$UNIT_PATH -E HOME=\"\$HOME\" -E USER=\"\$USER\" \
+      $( [ "$disp" != - ] && echo "-E DISPLAY=$disp" ) \
+      $*" || die "$host: could not start rtss-$part"
+  say "$host: rtss-$part started"
+}
+stop() {
+  local host="$1" part="$2"
+  if on "$host" "systemctl --user is-active --quiet rtss-$part"; then
+    on "$host" "systemctl --user stop rtss-$part"; say "$host: rtss-$part stopped"
+  fi
+  on "$host" "systemctl --user reset-failed rtss-$part 2>/dev/null" || true
+}
+# alive <host> <part>: the unit is still running (it may have died while we waited).
+alive() { on "$1" "systemctl --user is-active --quiet rtss-$2"; }
+
+# wait_for <seconds> <what> <host> <part|-> <check command>
+wait_for() {
+  local secs="$1" what="$2" host="$3" part="$4"; shift 4
+  local t=0
+  say "waiting for $what (up to ${secs}s)"
+  until on "$host" "$*" >/dev/null 2>&1; do
+    if [ "$part" != - ] && ! alive "$host" "$part"; then
+      on "$host" "tail -n 25 build/booth/$part.log" >&2 || true
+      die "rtss-$part on $host exited before $what"
+    fi
+    t=$((t + 3)); [ $t -ge "$secs" ] && die "timed out waiting for $what"
+    sleep 3
+  done
+  say "ready: $what"
+}
+port_up() { echo "ss -ltn | awk '{print \$4}' | grep -qE '[:.]$1\$'"; }
+# The domain-10 graph, as seen through the Orin's router.
+ros10() {
+  env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin bash -c \
+    "source /opt/ros/humble/setup.bash; export ROS_DOMAIN_ID=10 RMW_IMPLEMENTATION=rmw_zenoh_cpp; $*"
+}
+board_nodes_ok() { ros10 "timeout 40 ros2 node list --no-daemon 2>/dev/null" | grep -qx /mrm_handler; }
+clock_ok() { ros10 "timeout 30 ros2 topic info /clock --no-daemon 2>/dev/null" | grep -qE 'Publisher count: [1-9]'; }
+board_reset() {
+  [ -x "$PYOCD" ] || die "no pyocd at $PYOCD (setup.sh --run board-venv)"
+  # -m hw: the reset that reboots this board (a halt/reset-halt/go sequence does not).
+  timeout 120 "$PYOCD" reset -t s32k344 -m hw >/dev/null 2>&1 || die "pyocd reset failed (MCU-LINK plugged in? udev rule?)"
+  say "board reset"
+}
+
+# ---- the parts -------------------------------------------------------------------
+autoware_router_up() {
+  start orin router - just l3::router
+  wait_for 30 "the Orin router on 7447" orin router "$(port_up 7447)"
+}
+island_up() {
+  alive orin router || autoware_router_up
+  [ -e /dev/ttyUSB0 ] || die "no /dev/ttyUSB0: is the FT232R (DCD-LZ) cable plugged into the Orin?"
+  # sg: the user manager may predate the dialout membership (it applies from the next login).
+  start orin island-gateway - sg dialout -c "'just l3::peer'"
+  wait_for 30 "the island gateway on 7449" orin island-gateway "$(port_up 7449)"
+  board_reset
+  local t=0; say "waiting for the island's nodes (up to 60s)"
+  until board_nodes_ok; do t=$((t + 5)); [ $t -ge 60 ] && die "no /mrm_handler on the graph: check \`booth.sh logs island-gateway\` and the board power"; sleep 5; done
+  say "ready: island nodes on the graph"
+}
+island_down() { stop orin island-gateway; }
+island_flash() {
+  [ -f "$ISLAND/build-board/zephyr/zephyr.elf" ] || (cd "$ISLAND" && scripts/ienv.sh 'just sync && just board-build') || die "board build failed"
+  alive orin island-gateway && die "stop the gateway first (booth.sh island-down): nothing may hold the probe or the port"
+  (cd "$ISLAND" && scripts/ienv.sh 'just board-flash') || die "flash failed (a FAULT ACK: pyocd erase -t s32k344 --sector 0x0041a000, then flash again)"
+  say "flashed $(sha256sum "$ISLAND/build-board/zephyr/zephyr.elf" | cut -c1-12); start it with: booth.sh island-up"
+}
+
+carla_up() {
+  start laptop carla::server - env -u DISPLAY just carla::server
+  wait_for 120 "CARLA on the laptop (2000)" laptop carla::server "$(port_up 2000)"
+  start laptop router - just carla::router-laptop
+  wait_for 30 "the laptop router linked to the Orin" laptop router "ss -tn | grep -q '$ORIN_IP:7447'"
+  start laptop carla::sim - just carla::sim
+  wait_for 180 "the scenario side's agent relay (5560)" laptop carla::sim "$(port_up 5560)"
+  start laptop acb - just carla::acb
+  local t=0; say "waiting for /clock from acb (up to 180s)"
+  until clock_ok; do
+    alive laptop acb || { on laptop "tail -n 25 build/booth/acb.log" >&2; die "rtss-acb exited"; }
+    t=$((t + 5)); [ $t -ge 180 ] && die "no /clock publisher after 180s"; sleep 5
+  done
+  say "ready: /clock from acb"
+  if on laptop "just --show carla::view >/dev/null 2>&1"; then start laptop carla::view "$DISPLAY_LAPTOP" just carla::view
+  else say "laptop: no carla::view recipe yet; skipping the CARLA window"; fi
+}
+carla_down() { for p in carla::view acb carla::sim router carla::server; do stop laptop "$p"; done; }
+
+# The units inherit the user manager's limits, not limits.d: a manager started before
+# setup.sh's rtprio step runs gate-rt at SCHED_OTHER. A reboot (with linger) fixes it.
+rt_check() {
+  local m; m=$(pgrep -u "$USER" -x systemd | head -1)
+  awk '/Max realtime priority/ {exit !($5 >= 20)}' "/proc/$m/limits" 2>/dev/null \
+    || say "WARNING: the user systemd manager has rtprio < 20: gate-rt will run SCHED_OTHER. Reboot the Orin (setup.sh linger + rtprio first)."
+}
+map_ok() {
+  local f t=0
+  while [ $t -lt 30 ]; do
+    f=$(ls -td "$REPO"/build/carla-ego-orin/*/2026*/node/manual_lane_change_handler/err 2>/dev/null | head -1)
+    [ -n "$f" ] && grep -q 'setMap()' "$f" && return 0
+    sleep 3; t=$((t + 3))
+  done
+  return 1
+}
+autoware_up() {
+  rt_check
+  alive orin router || autoware_router_up
+  local try
+  for try in 1 2 3; do
+    start orin ego - just carla::ego-orin
+    wait_for 300 "Autoware startup" orin ego "grep -q 'Startup complete' build/booth/ego.log"
+    # rmw_zenoh can miss the latched /map/vector_map for one subscriber. The
+    # mission planner's manual_lane_change_handler then dies on the first route
+    # (no exit code) and Autoware never becomes engageable (act b, 2026-12-02).
+    # Its route_handler logs setMap() when the map arrives: wait for it, else restart.
+    if map_ok; then break; fi
+    say "WARNING: manual_lane_change_handler has no map (latched /map/vector_map missed): restarting Autoware ($try/3)"
+    stop orin ego
+    [ $try = 3 ] && die "Autoware's planner never got the map in 3 starts"
+  done
+  start orin takeover - just carla::takeover "scenario_file:=$REPO/$BOOTH_XOSC"
+  start orin rviz "$DISPLAY_ORIN" just carla::rviz
+}
+autoware_down() { for p in rviz takeover ego; do stop orin "$p"; done; }
+
+up() {
+  # The router first: the island and both halves of the ego dial it. CARLA before
+  # acb, the island before Autoware (the gate's inputs), Autoware before acb's /clock.
+  autoware_router_up
+  island_up
+  start laptop carla::server - env -u DISPLAY just carla::server
+  autoware_up
+  carla_up
+  say "booth is up. Run a scenario: booth.sh scenario <xosc>   (one per ego start)"
+}
+down() {
+  carla_down
+  autoware_down
+  island_down
+  stop orin router
+  for p in 7447 7449; do on orin "$(port_up $p)" && say "WARNING: port $p still listening on the Orin"; done
+  on laptop "$(port_up 2000)" && say "WARNING: CARLA port 2000 still listening on the laptop"
+  say "booth is down"
+}
+status() {
+  say "orin:";   on orin   "systemctl --user list-units 'rtss-*' --all --no-legend --plain | sed 's/^/  /'"
+  say "laptop:"; on laptop "systemctl --user list-units 'rtss-*' --all --no-legend --plain | sed 's/^/  /'"
+  say "ports: orin 7447 $(on orin "$(port_up 7447)" && echo up || echo down), 7449 $(on orin "$(port_up 7449)" && echo up || echo down); laptop 2000 $(on laptop "$(port_up 2000)" && echo up || echo down)"
+  say "board: $(board_nodes_ok && echo 'island nodes on the graph' || echo 'no island nodes')"
+  say "/clock: $(clock_ok && echo published || echo 'no publisher')"
+}
+# logs <part> [-f]: build/booth/<part>.log on whichever host has it.
+logs() {
+  local part="${1:?part}"; shift
+  local f="build/booth/$part.log" cmd="cat"; [ "${1:-}" = -f ] && cmd="tail -n 50 -f"
+  if on orin "[ -f $f ]"; then on orin "$cmd $f"
+  elif on laptop "[ -f $f ]"; then ssh -t "$LAPTOP" "cd $LAPTOP_REPO && $cmd $f"
+  else die "no log for '$part' on either host (parts: router island-gateway ego takeover rviz | carla::server router carla::sim acb carla::view)"; fi
+}
+# scenario [xosc]: the takeover nodes restarted on this act's ODD, then the act.
+scenario() {
+  local x="${1:-$BOOTH_XOSC}"
+  [ -f "$REPO/$x" ] || die "no $x in the Orin's checkout (odd_monitor reads the ODD from it)"
+  alive laptop acb || die "acb is not running (booth.sh carla-up)"
+  stop orin takeover
+  # A fresh island per scenario: an earlier act's latch (the loss reaction holds
+  # until reboot) must not carry over (demo/carla/README.md trap 28).
+  board_reset
+  local t=0; until board_nodes_ok; do t=$((t + 5)); [ $t -ge 60 ] && die "no island nodes after the reset"; sleep 5; done
+  start orin takeover - just carla::takeover "scenario_file:=$REPO/$x"
+  sleep 5
+  on laptop "OUTPUT_DIR=\$HOME/rtss-runs/\$(date +%m%d-%H%M%S) just carla::scenario '$x'"
+}
+# takeover: the driver's response, once (what SPACE in `just l3::button` or SW1 sends).
+takeover() { ros10 "timeout 20 ros2 topic pub --once /demo/driver/response std_msgs/msg/Empty '{}'" >/dev/null && say "driver takeover sent"; }
+
+case "${1:-}" in
+  up) up ;; down) down ;; status) status ;;
+  carla-up) carla_up ;; carla-down) carla_down ;;
+  autoware-up) autoware_up ;; autoware-down) autoware_down; stop orin router ;;
+  island-up) island_up ;; island-down) island_down ;; island-flash) island_flash ;;
+  scenario) shift; scenario "$@" ;;
+  takeover) takeover ;;
+  logs) shift; logs "$@" ;;
+  *) sed -n '2,/^set -uo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

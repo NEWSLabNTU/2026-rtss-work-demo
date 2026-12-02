@@ -11,7 +11,7 @@ cleanup() { kill $PUBPID 2>/dev/null; sleep 2; pkill -x l3-peer-zenohd 2>/dev/nu
 trap cleanup EXIT
 pyocd cmd -t s32k344 -O resume_on_disconnect=false -c halt > "$R/halt.log" 2>&1
 "$S/r1stock.sh" 7471 "$R/stock.log" & STOCKPID=$!
-( cd "$ISL" && just l3-peer "$TTY" 921600 tcp/127.0.0.1:7471 7479 "$R/router.log" ) > "$R/l3-peer.stdout" 2>&1 &
+( cd "$ISL" && just l3::peer "$TTY" 921600 tcp/127.0.0.1:7471 7479 "$R/router.log" ) > "$R/l3-peer.stdout" 2>&1 &
 for i in $(seq 120); do grep -q "reached at: serial" "$R/router.log" 2>/dev/null && break; sleep 0.5; done
 PORT=7471 "$S/run_inputs.sh" --duration 60 --report-period 1 --first-mrm-after-gap --arm-after 0 \
     --stop-after-first-mrm ${STOP_AFTER:-5.0} > "$R/pub.log" 2>&1 & PUBPID=$!

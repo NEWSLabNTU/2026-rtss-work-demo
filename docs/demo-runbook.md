@@ -30,9 +30,9 @@ saying why.
   minimal PATH, then the island's `scripts/env.sh`, in the island checkout.
 - Run every Autoware check under `env -i` with only
   `/opt/ros/humble/setup.bash` and `/opt/autoware/1.5.0/setup.bash` sourced,
-  never from a direnv shell. `just contract-check`, the `l3-*` recipes and
-  run-board.sh already do this themselves (just/l3-demo.just `_l3-host`, the
-  justfile's `contract-check`, demo/l3/container/bin/l3-env).
+  never from a direnv shell. `just eval::contract-check`, the `l3-*` recipes and
+  run-board.sh already do this themselves (just/l3.just `_l3-host`, the
+  justfile's `eval::contract-check`, demo/l3/container/bin/l3-env).
 - The zenoh path's own overlay is `build/l3-host-ws` (section 3).
 
 ## 1. Prerequisites (machine level)
@@ -44,10 +44,10 @@ side adds:
 | Thing | Where / check | Notes |
 | --- | --- | --- |
 | rmw_zenoh_cpp 0.1.10 | `dpkg-query -W ros-humble-rmw-zenoh-cpp ros-humble-zenoh-cpp-vendor` -> `0.1.10-1jammy.20260915.*` | from ROS apt **testing**, held (`apt-mark hold`): 0.1.9 loses wakeups (demo/l3/README.md trap 2a). The host runs the stock router, the island gateway and run-board.sh's gate, probe and scenario on it |
-| Autoware 1.5.0 | `/opt/autoware/1.5.0` | `just l3-host-ws` and `just l3-rviz` build and run against it. Its own `setup.bash` exports the Cyclone RMW and a `CYCLONEDDS_URI` (trap 8); the `l3-*` scripts override both |
+| Autoware 1.5.0 | `/opt/autoware/1.5.0` | `just l3::host-ws` and `just l3::rviz` build and run against it. Its own `setup.bash` exports the Cyclone RMW and a `CYCLONEDDS_URI` (trap 8); the `l3-*` scripts override both |
 | Docker with BuildKit | `docker buildx version`; your user in `docker` | the Autoware image is 5.3 GB |
-| pyserial | `python3 -c 'import serial'` | `just l3-peer` sets the FTDI low-latency flag with it (else 16 ms per frame) |
-| DCD-LZ FTDI cable on lpuart2 | `ls /dev/serial/by-id/` | this host's is `usb-FTDI_FT232R_USB_UART_B001UCTE-if00-port0`; another machine exports `L3_PEER_TTY=/dev/serial/by-id/<its adapter>` (read by `just l3-peer` and run-board.sh) |
+| pyserial | `python3 -c 'import serial'` | `just l3::peer` sets the FTDI low-latency flag with it (else 16 ms per frame) |
+| DCD-LZ FTDI cable on lpuart2 | `ls /dev/serial/by-id/` | this host's is `usb-FTDI_FT232R_USB_UART_B001UCTE-if00-port0`; another machine exports `L3_PEER_TTY=/dev/serial/by-id/<its adapter>` (read by `just l3::peer` and run-board.sh) |
 | an X display | `just island::doctor` checks it | only for RViz and the buttons window; **`:1` on the demo host is a user's desktop session**, not a demo VNC (trap 12): use your own (`vncserver :N`, `VNC_DISPLAY=:N`) |
 
 ## 2. Clone and the island
@@ -91,22 +91,22 @@ without it they import pyocd from `~/.local` as before.
 In this checkout, the island built by section 2:
 
 ```sh
-just l3-host-ws        # build/l3-host-ws: overlay, takeover_demo, the C++ gate (~20 s)
-just l3-container      # the Autoware image, sai-l3-autoware:1.5.0-c9-pl021
-just contract-check    # the evaluation contracts, its CI job, under env -i
+just l3::host-ws        # build/l3-host-ws: overlay, takeover_demo, the C++ gate (~20 s)
+just l3::container      # the Autoware image, sai-l3-autoware:1.5.0-c9-pl021
+just eval::contract-check    # the evaluation contracts, its CI job, under env -i
 ```
 
-- `l3-host-ws` is what run-board.sh's gate needs (its preflight refuses
+- `l3::host-ws` is what run-board.sh's gate needs (its preflight refuses
   without it).
-- `l3-container` tags `sai-l3-autoware:1.5.0-c9-pl021` (main's overlay
+- `l3::container` tags `sai-l3-autoware:1.5.0-c9-pl021` (main's overlay
   with phase9-C8's diagnostic graph timeout, play_launch 0.21.0; the tag
   before 2026-10-31 was `1.5.0-c8`, play_launch 0.12.0, deleted from the
-  demo host 2026-11-01 with c8-p14, w9 and w24), the tag `just l3-autoware`,
+  demo host 2026-11-01 with c8-p14, w9 and w24), the tag `just l3::autoware`,
   `demo/l3/container/run.sh` and run-board.sh all default to. A cold build is
   about 7.7 min (the 1.85 GiB localrepo download is most of it); cached, a
   few seconds. The bare `sai-l3-autoware:1.5.0` tag on the demo host is W3's
   old image (no rmw_zenoh 0.1.10, no rclcpp patch): do not run it.
-- `contract-check` ends `<n> contract(s) checked; every verdict as expected`,
+- `eval::contract-check` ends `<n> contract(s) checked; every verdict as expected`,
   with the CI's pinned play_launch (0.23.0, rlm v0.3.2, since 2026-11-02:
   the contracts state the resume gap, `supervise: { resume: ... }`;
   0.22.1 before it; 0.21.0 since 2026-10-31: the takeover contracts state the island's
@@ -114,7 +114,7 @@ just contract-check    # the evaluation contracts, its CI job, under env -i
   15 verdicts are the same under both.
 - The image launches Autoware with its own play_launch (0.21.0, the
   Dockerfile's `PLAY_LAUNCH_VERSION`): a launcher only, and it reads no
-  island contract. The checker of record is `contract-check`'s pinned wheel
+  island contract. The checker of record is `eval::contract-check`'s pinned wheel
   in `build/l3-ci`. run-board.sh's budget table reads `play_launch check
   --explain` from the HOST's PATH (`PLAY_LAUNCH_CHECK` overrides), which
   must be >= 0.23.0 since phase 10 G4: the island contract states
@@ -163,7 +163,7 @@ tools/eval/run-board.sh b w21-b1
 ```
 
 Each run flashes `third-party/safety-island/build-board/zephyr/zephyr.elf`, starts the stock router
-(7447) and the gateway (`just l3-peer`, the serial link at 921,600 baud),
+(7447) and the gateway (`just l3::peer`, the serial link at 921,600 baud),
 resets the board, waits for the island to join, starts Autoware in the
 container until `Startup complete`, then the gate and the probe, settles
 15 s, runs the act, reads the trace and the violation record over SWD,
@@ -273,9 +273,9 @@ the vehicle, with no route-3 or route-4 miss and no vehicle-side fault.
 (the longest gap after the stall, standstill). It replaced S4's act b
 observation, which the goal ended before route 2's due.
 
-The presenter's manual path (one terminal per part: `just l3-router`,
-`l3-autoware`, `l3-takeover`, `l3-peer` then reset the board, `l3-run`,
-`l3-rviz`, `l3-button`) is in demo/l3/README.md, "Run it". It uses the same
+The presenter's manual path (one terminal per part: `just l3::router`,
+`l3::autoware`, `l3::takeover`, `l3::peer` then reset the board, `l3::run`,
+`l3::rviz`, `l3::button`) is in demo/l3/README.md, "Run it". It uses the same
 image and the same `L3_PEER_TTY`; run-board.sh is the path that records
 evidence.
 
@@ -287,7 +287,7 @@ Each of these cost a session on the demo host:
 - `ros2 topic echo` without `--no-daemon` answers for the wrong RMW: a daemon
   started under Cyclone answers for itself ("does not appear to be
   published" for a topic at 10 Hz; trap 9). Use `--no-daemon` or `just
-  l3-nodes`.
+  l3::nodes`.
 - `/opt/autoware/1.5.0/setup.bash` itself exports `RMW_IMPLEMENTATION=
   rmw_cyclonedds_cpp` and a `CYCLONEDDS_URI`, not only `autoware-env.bash`
   (trap 8); `l3-env` sets the zenoh RMW after sourcing it.
@@ -295,7 +295,7 @@ Each of these cost a session on the demo host:
   Cyclone, two stacks on one domain leave no participant creatable and every
   host node dies with `rcl node's rmw handle is invalid`;
   on zenoh, a second stack on one host needs its own router port and domain
-  (demo/l3/README.md, "Run it": `just l3-router 7461`).
+  (demo/l3/README.md, "Run it": `just l3::router 7461`).
 - `pkill -f play_launch` (or any name pattern) hits every project on the
   box, and kills the shell running it when the pattern is in its own command
   line (trap 11). run-board.sh tears down only its own process groups.
@@ -310,7 +310,7 @@ ran there; section 2 is their place now). The submodule clone used `--reference`
 nano-ros clone (a plain one from GitHub had not finished in 20 min). The
 image: `just board-build` exit 0, ELF sha256 `0ebd641254a98cf0...`, the
 region table of the island runbook's section 6; `sai-l3-autoware:1.5.0-c8` rebuilt fully cached
-(the same image id, `412a94ab5a40...`); `just l3-check` 14/14. The host
+(the same image id, `412a94ab5a40...`); `just eval::contract-check` 14/14. The host
 gate ran SCHED_OTHER (`ulimit -r` 0 in this shell, section 4).
 
 ```

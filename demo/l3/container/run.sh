@@ -21,7 +21,7 @@
 #                       serial port, /dev/dri or a USB button.
 #   L3_X=1              RViz inside: the host X socket (TurboVNC :1 on the
 #                       demo box counts) and /dev/dri. Default off: RViz runs
-#                       on the host over zenoh (just l3-rviz).
+#                       on the host over zenoh (just l3::rviz).
 #   L3_SERIAL=<by-id>   a serial device by its /dev/serial/by-id path,
 #                       inside as /dev/ttyL3. Default none: the board link is
 #                       the host's (W2's router holds the port; two openers
@@ -49,7 +49,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
-# the same default as L3_IMAGE in just/l3-demo.just and run-board.sh (phase9-W21)
+# the same default as L3_IMAGE in just/l3.just and run-board.sh (phase9-W21)
 IMAGE="${L3_IMAGE:-sai-l3-autoware:1.5.0-c9-pl021}"
 NAME="${L3_NAME:-sai-l3}"
 LOG_HOST="${L3_LOG_HOST:-$repo/build/l3-container-log}"

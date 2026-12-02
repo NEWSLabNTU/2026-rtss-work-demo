@@ -895,10 +895,10 @@ phases, this repository by fast-forward push.
   .github/workflows/check.yml:21) and the copy vendored inside nano-ros
   (`packages/cli/third-party/play_launch`, moved by nano-ros PRs: "nano-ros
   PR 1394 moves the vendored pin to play_launch 92043c82 / rlm v0.1.46",
-  P8:368-369). `just l3-check` already reads the pin from check.yml
-  (just/l3-demo.just:188); the doctor (justfile:73, .envrc:14,
+  P8:368-369). `just eval::contract-check` already reads the pin from check.yml
+  (just/l3.just:188); the doctor (justfile:73, .envrc:14,
   scripts/env.sh:21) does not. Make the doctor read the same pin, print the
-  three versions, and say which one `just l3-check`, the demo and the image
+  three versions, and say which one `just eval::contract-check`, the demo and the image
   build each use. Two binaries that both call themselves 0.12.0 disagree on
   the island contract (DX 2.2; demo/l3/README.md:515-520, trap 10); a
   `--version` that names the grammar is play_launch's, handed to its phase
@@ -928,8 +928,8 @@ phases, this repository by fast-forward push.
   - host_ws shadows stock Autoware in a login shell. From a login shell an
     Autoware check parses 163 scopes / 33 nodes / 2 manifests instead of
     169 / 34 / 4, and every MRM hazard reads `hazard-unguarded` (DX 2.8,
-    7.4); `just l3-check` and run-board.sh already run under `env -i`
-    (just/l3-demo.just:191-192; tools/eval/run-board.sh:36-38). State
+    7.4); `just eval::contract-check` and run-board.sh already run under `env -i`
+    (just/l3.just:191-192; tools/eval/run-board.sh:36-38). State
     the rule: run every Autoware check under `env -i`.
   - the host's real-time setup, undocumented today: `gate-rt` uses
     SCHED_FIFO only "when `ulimit -r` allows (0 for this user: needs a
@@ -977,10 +977,10 @@ phases, this repository by fast-forward push.
   Fixed on the way: `just board-setup` died on every provisioned host
   (`cd: .../zephyr-sdk-1.0.1/zephyr-sdk-1.0.1`: `nros sdk-path` now returns
   the SDK root and the recipe appended it again; it now accepts both, as
-  board-env.sh already did); `just l3-container`, `l3-autoware` and
+  board-env.sh already did); `just l3::container`, `l3-autoware` and
   demo/l3/container/run.sh defaulted to the bare `sai-l3-autoware:1.5.0`
   (W3's old image on this host) while run-board.sh ran `1.5.0-c8`, now
-  all c8; `L3_PEER_TTY` in just/l3-demo.just reads the environment, as
+  all c8; `L3_PEER_TTY` in just/l3.just reads the environment, as
   run-board.sh did; `just doctor` warns when `ulimit -r` is below 20; the
   README's play_launch minimum (0.8.2 -> 0.16.0), its `NANO_ROS_ROOT`
   export and its demo heading point at the runbook. Validation (image
@@ -1779,7 +1779,7 @@ image of main.
   `l3_diagnostic_graph_path` (default: the stock path, so `just autoware`
   is unchanged); `l3-autoware` passes the new file unless
   `L3_DIAG_GRAPH=stock` (run.sh forwards it). Image
-  `sai-l3-autoware:1.5.0-c8` (`L3_IMAGE=... just l3-container`, 14 s, all
+  `sai-l3-autoware:1.5.0-c8` (`L3_IMAGE=... just l3::container`, 14 s, all
   Autoware layers cached), now run-board.sh's default. Note: it is main's
   overlay, so it also carries W18's `island_hazard_lights_relay`, which the
   w24 image every earlier round ran lacked.
@@ -1858,9 +1858,9 @@ image of main.
   count, so the B2 figure is reproducible from the repo. Gate: the B2
   numbers regenerate from a clean checkout.
   Status (2026-10-13, branch `phase9-u3-u4`): done. The act-segment count
-  is tools/eval/actseg.py (`just diag-actseg <run>...`, run dirs or ids
+  is tools/eval/actseg.py (`just l3::diag-actseg <run>...`, run dirs or ids
   under build/timeline; `--survival` prints the per-ms curve the figure
-  plots), the driver tools/eval/run-diag.sh (`just diag-run [a|b|encore]
+  plots), the driver tools/eval/run-diag.sh (`just l3::diag-run [a|b|encore]
   <id>`: run-board.sh's own default act inside RB_ACT, `spin_diag.py read`
   just before and just after it, the diag ELF by default), the build
   tools/diag/build-diag.sh (`just board-build-diag
@@ -1956,7 +1956,7 @@ image of main.
   pyocd does not refuse itself);
   a slow fuser (`FUSER_TIMEOUT=0.001`), `u5-fuser`: `REFUSED fuser on
   /dev/serial/by-id/usb-FTDI_FT232R_USB_UART_B001UCTE-if00-port0 took over
-  0.001 s (host /proc busy: a filesystem walk?)`; just l3-peer and
+  0.001 s (host /proc busy: a filesystem walk?)`; just l3::peer and
   board-peer bound their own fuser the same way (`l3-peer: fuser on ...
   took over 0.001 s ... -- not starting`, exit 1), and run-board.sh stops
   waiting for the gateway as soon as l3-peer exits, with its last line;

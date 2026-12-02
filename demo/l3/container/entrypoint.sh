@@ -69,12 +69,12 @@ report() {
     if (exec 3<>/dev/tcp/127.0.0.1/"${L3_ROUTER_PORT:-7447}") 2>/dev/null; then
         say "router: tcp/127.0.0.1:${L3_ROUTER_PORT:-7447} reachable"
     else
-        say "router: NOTHING on tcp/127.0.0.1:${L3_ROUTER_PORT:-7447} -- start the host's rmw_zenohd (just l3-router ${L3_ROUTER_PORT:-7447}), and run with --network host"
+        say "router: NOTHING on tcp/127.0.0.1:${L3_ROUTER_PORT:-7447} -- start the host's rmw_zenohd (just l3::router ${L3_ROUTER_PORT:-7447}), and run with --network host"
     fi
     if [ -n "${DISPLAY:-}" ] && [ -d /tmp/.X11-unix ]; then
         say "display: $DISPLAY (host X socket mounted)"
     else
-        say "display: none (RViz belongs on the host: just l3-rviz)"
+        say "display: none (RViz belongs on the host: just l3::rviz)"
     fi
     if [ -n "${L3_SERIAL:-}" ]; then
         if [ -e "$L3_SERIAL" ]; then say "serial: $L3_SERIAL ($(stat -c '%G' "$L3_SERIAL"))"; else say "serial: $L3_SERIAL MISSING"; fi

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""View-only chase camera for the CARLA ego (`just carla-view`).
+"""View-only chase camera for the CARLA ego (`just carla::view`).
 
-CARLA runs offscreen (`just carla-server`), so nothing shows its world. This client
+CARLA runs offscreen (`just carla::server`), so nothing shows its world. This client
 spawns one RGB camera, NOT attached to the hero, and moves it behind the hero
 (role_name=hero) every world tick, drawing its frames in a pygame window on
 $DISPLAY. It never spawns a vehicle and never applies control. Because the

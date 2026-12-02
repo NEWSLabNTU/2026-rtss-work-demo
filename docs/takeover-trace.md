@@ -544,7 +544,7 @@ observes, and here it observes none.
 ## 9. On silicon (phase8-W8)
 
 phase8-W8, 2026-09-30. The three acts on the S32K344 (NXP MR-CANHUBK3, the
-DCD-LZ serial cable at 921,600 baud, `just l3-peer` as the island gateway),
+DCD-LZ serial cable at 921,600 baud, `just l3::peer` as the island gateway),
 with Autoware 1.5.0 in the container, all driven by
 `tools/eval/run-board.sh`. The script flashes the board, starts the
 gateway and resets the board, waits for the island, then starts Autoware,
@@ -828,7 +828,7 @@ against 15.29).
 
 ### The checker
 
-`just l3-check` and `.github/check-contracts.sh` with the pinned
+`just eval::contract-check` and `.github/check-contracts.sh` with the pinned
 play_launch 0.13.0: 14 contracts, every verdict as expected. The island
 contract is clean (0 errors, the same 5 warnings without Autoware's `.msg`
 files on the index, 2 with). The two variants still fail their
@@ -986,7 +986,7 @@ params headers are byte-identical. The resolved model moves in
 carries the contract digest `e88319a3...` (was `990442fc...`).
 
 **The heap on the board.** Read as in section 9 (run `w31-bringup`: the
-island joined to the container Autoware through `just l3-peer`, and the
+island joined to the container Autoware through `just l3::peer`, and the
 boot record read over SWD 40 s after the gate came up):
 
     stage      6  FirstSpin -- registration complete and spinning

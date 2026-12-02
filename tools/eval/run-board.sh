@@ -38,7 +38,7 @@
 # whose record check fails exits 1.
 #
 #   --target board|qemu   board (default): flash --elf with pyocd, the island
-#                         gateway on the UART (just l3-peer), reset. qemu: boot
+#                         gateway on the UART (just l3::peer), reset. qemu: boot
 #                         --elf under QEMU behind the same gateway config,
 #                         with a monitor socket for the readout (build it with
 #                         just island::trace-qemu-build). Nothing is flashed.
@@ -61,12 +61,12 @@
 #                         the core is held halted from step 1 until Autoware,
 #                         the gate and the probe are up, then reset (step 6b)
 #   --sim planning|carla  planning (default): Autoware's planning simulator in
-#                         the L3 container (just l3-autoware). carla (CARLA demo
+#                         the L3 container (just l3::autoware). carla (CARLA demo
 #                         unit C3, docs/design/carla-island-demo.md): CARLA
-#                         0.9.16 offscreen (just carla-server), the scenario
-#                         side (just carla-sim) and the CARLA ego on zenoh
+#                         0.9.16 offscreen (just carla::server), the scenario
+#                         side (just carla::sim) and the CARLA ego on zenoh
 #                         domain 10 with acb allow_manual:=true (just
-#                         carla-ego) instead of the container; at step 7 an
+#                         carla::ego) instead of the container; at step 7 an
 #                         SSv2 scenario (RB_XOSC; default
 #                         demo/carla/scenarios/town01_island_takeover.xosc for
 #                         a, town01_island_odd.xosc for b,
@@ -99,14 +99,14 @@
 #
 # The sequence (each step prints `== <n>. <what>`):
 #   1. flash --elf (board: pyocd flash -t s32k344; qemu: nothing)
-#   2. the stock router on 7447 (just l3-router), unless one listens
-#   3. the island's link: board, just l3-peer and then pyocd reset -m hw (the
-#      gateway must listen before the reset, just/l3-demo.just); qemu, the
+#   2. the stock router on 7447 (just l3::router), unless one listens
+#   3. the island's link: board, just l3::peer and then pyocd reset -m hw (the
+#      gateway must listen before the reset, just/l3.just); qemu, the
 #      same gateway config with its island face on a unix socket, and just
-#      l3-island-qemu with guestfwd into that socket and a monitor socket
+#      l3::island-qemu with guestfwd into that socket and a monitor socket
 #   4. wait for the island to join: a sample of /system/mrm/emergency_stop/status
 #      (the operator publishes it at 30 Hz from boot, Autoware or not)
-#   5. Autoware in the container (just l3-autoware), until play_launch says
+#   5. Autoware in the container (just l3::autoware), until play_launch says
 #      "Startup complete"; --sim carla: CARLA until it answers RPC with its
 #      map loaded (demo/carla/carla_ready.py; one restart if it exits or does
 #      not answer, else REFUSED), the scenario side, the ego (its "Startup
@@ -133,7 +133,7 @@
 #
 # Env: RB_GATE (the gate command; default `scenario.py gate`, which execs the
 # C++ availability_gate through gate-rt and writes build/timeline/gate.pid as
-# "<pid> <count path>", phase8-W16; needs just l3-host-ws), RB_PROBE,
+# "<pid> <count path>", phase8-W16; needs just l3::host-ws), RB_PROBE,
 # RB_ROUTER_TIMEOUT (90 s),
 # RB_OVERRUN (phase11-S7, encore or b on the board: <ms> or stall, the
 # handler's fault tick overruns; see below), RB_INERT (phase11-S6, b on the
@@ -146,7 +146,7 @@
 # L3_IMAGE (the Autoware image; default sai-l3-autoware:1.5.0-c9-pl021, main's
 # overlay with phase9-C8's diagnostic graph and play_launch 0.21.0 (1.5.0-c8,
 # play_launch 0.12.0, until 2026-10-31), built by `L3_IMAGE=... just
-# l3-container`, also the justfile's default since phase9-W21; before it
+# l3::container`, also the justfile's default since phase9-W21; before it
 # 1.5.0-w24, W24's C++ gate image, which lacks both
 # C8's graph and W18's hazard relay. The older tags (c8, c8-p14, w9, w24,
 # w11d and the bare 1.5.0) were deleted from the demo host on 2026-11-01;
@@ -166,7 +166,7 @@
 # table uses instead of this tree's contract's, phase10-B6; the current one
 # is kept as explain.current.txt), RB_LOAD_WAIT (how long to wait for the load to drop, 180 s; 900 s with
 # --sim carla), FUSER_TIMEOUT (10 s, the bound on `fuser` here and in just
-# l3-peer), RB_PYOCD_TIMEOUT (120 s, the bound on `pyocd list`; it was 30 s,
+# l3::peer), RB_PYOCD_TIMEOUT (120 s, the bound on `pyocd list`; it was 30 s,
 # and `pyocd list` took longer under other jobs' I/O, island issue #6),
 # RB_VENV (the board tooling's venv, default the island's .venv-board, made
 # by `just island::board-venv`: used when <venv>/bin/pyocd exists).
@@ -182,7 +182,7 @@
 # Preflight (phase9-U5), after the lock, before anything is flashed. Each
 # failure prints one line `run-board: REFUSED <reason>` (kept in
 # <dir>/run.log and <dir>/refused.txt), the SUMMARY line, and exits 3:
-#   - the host overlay the gate needs exists (just l3-host-ws);
+#   - the host overlay the gate needs exists (just l3::host-ws);
 #   - the SystemModel is fresh against its inputs: the check probe.py runs at
 #     its start (tlcommon.load_model), so a stale model is refused here, not
 #     found after the act (u1-e1: the probe refused it, the run said PASS);
@@ -215,7 +215,7 @@
 # The board steps (1, 3 and 8) ran on the S32K344 in phase8-W8
 # (docs/takeover-trace.md, section 9); W17 wrote them against the QEMU island.
 set -u
-# the image that starts; the same default as L3_IMAGE in just/l3-demo.just
+# the image that starts; the same default as L3_IMAGE in just/l3.just
 : "${L3_IMAGE:=sai-l3-autoware:1.5.0-c9-pl021}"
 export L3_IMAGE
 target=board elf="" flash=1 dry=0 keep_link=0 keep_boot=0 link_down=0 late_join=0 sim=planning
@@ -439,7 +439,7 @@ bg() {  # bg <log> <cmd...>: a background job in its own process group
     pids+=($!)
     echo "   started pid $! -> $log"
 }
-# the host overlay: RB_HOST_WS, else just l3-host-ws's, else demo/host_ws/install
+# the host overlay: RB_HOST_WS, else just l3::host-ws's, else demo/host_ws/install
 host_ws() {
     local ws
     if [ -n "${RB_HOST_WS:-}" ]; then ws="$RB_HOST_WS"
@@ -451,7 +451,7 @@ export -f host_ws
 # domain 10, a clean environment (see the head of this file).
 l3() {
     # the overlay that carries the C++ availability gate (phase8-W16), which
-    # `scenario.py gate` execs: just l3-host-ws, else demo/host_ws/install
+    # `scenario.py gate` execs: just l3::host-ws, else demo/host_ws/install
     local ws; ws="$(host_ws)" || ws=/nonexistent
     env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.local/bin \
         ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-10}" L3_WS="$ws" \
@@ -559,7 +559,7 @@ fi
 echo "run-board: act $act, run $id, target $target, image $elf, sim $sim"
 if [ "$dry" = 0 ]; then
     : > "$out"
-    just _trace-meta "$out" "$elf"
+    just eval::_trace-meta "$out" "$elf"
     { echo "target=$target"; echo "act=$act"; echo "sim=$sim"; echo "loadavg_start=$(cut -d' ' -f1-3 /proc/loadavg)"
       [ "$sim" = carla ] && echo "trigger=$rb_trigger"
       echo "min_speed=${MIN_SPEED:-1.0} drive_secs=${DRIVE_SECS:-3}"
@@ -631,7 +631,7 @@ preflight() {
              "the tty free (third-party/safety-island/scripts/tty-holders.sh, ${fuser_to} s bound), 1-min load <= $load_max (wait ${load_wait} s)"
         return 0
     fi
-    local ws; ws="$(host_ws)" || { refuse "no host overlay: $ws/setup.bash missing -- run \`just l3-host-ws\`"; return 1; }
+    local ws; ws="$(host_ws)" || { refuse "no host overlay: $ws/setup.bash missing -- run \`just l3::host-ws\`"; return 1; }
     echo "   host overlay $ws"
     local m
     m="$(timeout 60 python3 -c 'import sys; sys.path.insert(0, "third-party/safety-island/tools/board"); import tlcommon as tl; tl.load_model()' 2>&1)" \
@@ -781,7 +781,7 @@ fi
 if ss -ltn | awk '{print $4}' | grep -qE '[:.]7447$'; then
     echo "   already listening"
 else
-    bg "$dir/router.log" just l3-router; started_router=1
+    bg "$dir/router.log" just l3::router; started_router=1
     [ "$dry" = 1 ] || { router_pg="${pids[-1]}"; unset 'pids[-1]'; }
     wait_for "${RB_ROUTER_TIMEOUT:-90}" "the router" bash -c "ss -ltn | awk '{print \$4}' | grep -qE '[:.]7447\$'" || { teardown; exit 1; }
 fi
@@ -791,10 +791,10 @@ if [ "$keep_boot" = 1 ]; then
     echo "   the kept gateway (process group $peer_pg), the island joined on this boot: no reset"
 elif [ "$target" = board ]; then
     # the gateway on the UART, then the reset (the board must be reset AFTER
-    # the gateway listens; just/l3-demo.just).
-    bg "$dir/l3-peer.stdout" just l3-peer "${L3_PEER_TTY:-/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_B001UCTE-if00-port0}" \
+    # the gateway listens; just/l3.just).
+    bg "$dir/l3-peer.stdout" just l3::peer "${L3_PEER_TTY:-/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_B001UCTE-if00-port0}" \
         921600 tcp/127.0.0.1:7447 7449 "$repo/$dir/l3-peer-router.log"
-    # phase9-U5: stop waiting when l3-peer itself gave up (a held tty, a slow
+    # phase9-U5: stop waiting when l3::peer itself gave up (a held tty, a slow
     # fuser) and say why, rather than a 60 s timeout and an empty directory
     if [ "$dry" = 1 ]; then echo "   [dry-run] wait up to 60 s for the gateway on the serial line"
     else
@@ -802,7 +802,7 @@ elif [ "$target" = board ]; then
         peer_pg="$peer"; unset 'pids[-1]'
         until grep -qs "reached at: serial" "$dir/l3-peer-router.log"; do
             if ! kill -0 "$peer" 2>/dev/null; then
-                refuse "the gateway (just l3-peer) exited: $(grep -v '^\s*$' "$dir/l3-peer.stdout" | tail -n1)"
+                refuse "the gateway (just l3::peer) exited: $(grep -v '^\s*$' "$dir/l3-peer.stdout" | tail -n1)"
                 teardown; finish_refused
             fi
             if (( SECONDS - t0 >= 60 )); then
@@ -834,7 +834,7 @@ else
         export ZENOH_CONFIG_OVERRIDE='listen/endpoints=[\"unixsock-stream/$gws\"];connect/endpoints=[\"tcp/127.0.0.1:7447\"]'
         exec /opt/ros/humble/lib/rmw_zenoh_cpp/rmw_zenohd"
     wait_for 60 "the gateway's unix socket" test -S "$gws" || { teardown; exit 1; }
-    bg "$dir/island.console.log" just l3-island-qemu "$elf" 7447 "${RB_QEMU_SECS:-900}" 127.0.0.1 "$mon" \
+    bg "$dir/island.console.log" just l3::island-qemu "$elf" 7447 "${RB_QEMU_SECS:-900}" 127.0.0.1 "$mon" \
         "cmd:socat - UNIX-CONNECT:$gws"
 fi
 
@@ -862,7 +862,7 @@ bgc() { bg "$@"; [ "$dry" = 1 ] || carla_pgs+=("${pids[-1]}"); }
 group_alive() { ps -eo pgid=,stat= | awk -v g="$1" '$1 == g && $2 !~ /^Z/ { f = 1 } END { exit !f }'; }
 carla_up() {  # carla_up <attempt>: start CARLA, wait for its RPC; 0 when it answers
     local secs="${RB_CARLA_TIMEOUT:-360}" port="${CARLA_PORT:-2000}" t0=$SECONDS pg
-    bgc "$dir/carla.log" just carla-server
+    bgc "$dir/carla.log" just carla::server
     if [ "$dry" = 1 ]; then echo "   [dry-run] wait up to ${secs} s for CARLA to answer RPC on $port: python3 demo/carla/carla_ready.py"; return 0; fi
     pg="${pids[-1]}"
     until python3 demo/carla/carla_ready.py --port "$port" --timeout 10 > "$dir/carla_ready.txt" 2>&1; do
@@ -900,11 +900,11 @@ if [ "$carla_ok" != 1 ]; then
     refuse "--sim carla: $carla_why (restarted $(( attempt - 1 ))x)"; teardown; finish_refused
 fi
 [ "$dry" = 1 ] || sleep 20
-bgc "$dir/csb.log" just carla-sim
+bgc "$dir/csb.log" just carla::sim
 [ "$dry" = 1 ] || sleep 10
 aw_ok=0
 for attempt in 1 2; do
-    CARLA_EGO_ARGS="allow_manual:=true ${CARLA_EGO_ARGS:-}" bgc "$dir/autoware.log" just carla-ego
+    CARLA_EGO_ARGS="allow_manual:=true ${CARLA_EGO_ARGS:-}" bgc "$dir/autoware.log" just carla::ego
     ego_pid="${pids[-1]:-}"
     # stop waiting when the ego's recipe has exited (gone or a zombie) without it
     if wait_for "${RB_AW_TIMEOUT:-300}" "the CARLA ego (Startup complete, or its recipe gone), attempt $attempt" \
@@ -930,7 +930,7 @@ step "5. Autoware (container)"
 # STARTUP_SUMMARY with "ok":false, and its act never engaged.
 aw_ok=0
 for attempt in 1 2; do
-    bg "$dir/autoware.log" just l3-autoware
+    bg "$dir/autoware.log" just l3::autoware
     if wait_for "${RB_AW_TIMEOUT:-300}" "Autoware (Startup complete), attempt $attempt" \
             grep -qa "Startup complete" "$dir/autoware.log"; then
         if ! grep -qsaE 'Startup complete with failures|"ok":false' "$dir/autoware.log"; then aw_ok=1; break; fi
@@ -995,13 +995,13 @@ if [ "$target" = board ] && [ "$dry" != 1 ]; then
 fi
 if [ "$sim" = carla ]; then
     # the world: SSv2 poses, routes and engages the ego; the act waits for it to drive
-    if [ "$dry" = 1 ]; then echo "   [dry-run] OUTPUT_DIR=$dir/ssv2 just carla-scenario $xosc (background)"
+    if [ "$dry" = 1 ]; then echo "   [dry-run] OUTPUT_DIR=$dir/ssv2 just carla::scenario $xosc (background)"
         echo "   [dry-run] python3 -I tools/eval/world_watch.py --out $dir/world_down.txt ... (background; SCENARIO_WORLD_DOWN)"
     else
         mkdir -p "$dir/ssv2"
         # C4: the encore's CustomCommandAction runs $(env SAI_ACT_TRIGGER) hpc-loss
         SAI_ACT_TRIGGER="python3 -I $repo/demo/carla/act_trigger.py $SCENARIO_ACT_SOCKET" \
-            OUTPUT_DIR="$repo/$dir/ssv2" bgc "$dir/ssv2.log" just carla-scenario "$xosc"
+            OUTPUT_DIR="$repo/$dir/ssv2" bgc "$dir/ssv2.log" just carla::scenario "$xosc"
         ssv2_pid="${pids[-1]}"
         echo "xosc=$xosc" >> "$out.meta"
         # the world watch: CARLA, the scenario side or SSv2 gone before the

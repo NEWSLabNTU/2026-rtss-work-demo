@@ -320,7 +320,7 @@ flashed without them unless the same vars are set for `board-flash` too.
 The stall brief B saw at 115200 is diagnosed in `third-party/safety-island/docs/serial-link.md`: the
 board's zenoh-pico read task exits on the first rejected message, and the
 board's own lease closes the session 21 s after it opened. The link now runs at
-921,600 through `just l3-peer` (the island gateway,
+921,600 through `just l3::peer` (the island gateway,
 `demo/l3/router/island-gateway.json5`); `just board-peer` defaults to 921,600
 too.
 

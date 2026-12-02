@@ -10,7 +10,7 @@ TTY=/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_B001UCTE-if00-port0
 PUBPID=
 cleanup() { kill $PUBPID 2>/dev/null; pkill -x l3-peer-zenohd 2>/dev/null; sleep 1; }
 trap cleanup EXIT
-( cd $REPO && just l3-peer "$TTY" 921600 tcp/127.0.0.1:7457 7449 "$R/router.log" ) > "$R/l3-peer.stdout" 2>&1 &
+( cd $REPO && just l3::peer "$TTY" 921600 tcp/127.0.0.1:7457 7449 "$R/router.log" ) > "$R/l3-peer.stdout" 2>&1 &
 for i in $(seq 120); do grep -q "reached at: serial" "$R/router.log" 2>/dev/null && break; sleep 0.5; done
 if [ "${ISLAND_FIRST:-0}" = 1 ]; then
   # the island joins an idle domain (as in the soak), the inputs start ~PUB_AFTER s after the reset

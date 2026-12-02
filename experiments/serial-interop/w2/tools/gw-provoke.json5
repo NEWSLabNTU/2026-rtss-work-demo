@@ -3,7 +3,7 @@
 //
 // The gateway is a second router: it listens on the board's serial line and
 // connects to Autoware's stock router on tcp/7447, so every serial-specific
-// setting lives here and the stock router stays untouched. `just l3-peer`
+// setting lives here and the stock router stays untouched. `just l3::peer`
 // runs it:
 //
 //   ZENOH_ROUTER_CONFIG_URI=demo/l3/router/island-gateway.json5
