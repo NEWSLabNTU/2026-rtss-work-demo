@@ -240,6 +240,23 @@ carla-acb *args="":
         echo \"carla-acb: \$RMW_IMPLEMENTATION, domain \$ROS_DOMAIN_ID, map $map\" && \
         exec ros2 launch \"$PWD/demo/carla/acb-laptop.launch.xml\" map_path:=\"$map\" {{args}}"
 
+# A view-only chase camera behind the hero on DISPLAY (default :1), in a window; no
+# vehicle is spawned and no control is applied (demo/carla/chase_view.py says how).
+# The client venv: build/carla-view-venv, the system python3.10 (for apt's pygame) plus
+# CARLA's own PythonAPI wheel. Arguments go to the script (--fullscreen, --back 10, ...). two-host
+carla-view *args="":
+    #!/usr/bin/env bash
+    set -e
+    v="{{justfile_directory()}}/build/carla-view-venv"
+    if [ ! -x "$v/bin/python" ] || ! "$v/bin/python" -c 'import carla, pygame, numpy' 2>/dev/null; then
+        whl=$(ls "{{CARLA_DIR}}"/PythonAPI/carla/dist/carla-0.9.16-cp310-*.whl 2>/dev/null | head -1)
+        [ -n "$whl" ] || { echo "carla-view: no CARLA 0.9.16 cp310 wheel under {{CARLA_DIR}}/PythonAPI/carla/dist" >&2; exit 1; }
+        python3 -c 'import pygame, numpy' 2>/dev/null || { echo "carla-view: needs python3-pygame and python3-numpy (apt)" >&2; exit 1; }
+        uv venv -q --system-site-packages -p /usr/bin/python3.10 "$v"
+        uv pip install -q -p "$v" "$whl"
+    fi
+    exec env DISPLAY="${VIEW_DISPLAY:-:1}" "$v/bin/python" demo/carla/chase_view.py --port "${CARLA_PORT:-2000}" {{args}}
+
 # ---- C8: the proof cast ---------------------------------------------------------
 # One act on the board (run-board.sh --sim carla, args as there: [options] a|b|encore
 # <run-id>), the dashboard demo/carla/cast_dashboard.py on CAST_DISPLAY (:3, a
