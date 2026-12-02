@@ -160,6 +160,37 @@
 								</ConditionGroup>
 							</StartTrigger>
 						</Event>
+						<!-- A missed HPC loss must fail, not pass: without the island's stop the
+						     ego drives on to the route's goal and stops there, which meets
+						     "moved, then stopped" above (the false pass of 2026-12-03: the
+						     trigger never fired and the junit said PASS). The island stops the
+						     car within ~10 m of the trigger place (x 285), so coming within
+						     60 m of the goal (x below ~180) means it did not. -->
+						<Event name="no_island_stop" priority="parallel">
+							<Action name="exit_failure_no_stop">
+								<UserDefinedAction>
+									<CustomCommandAction type="exitFailure" />
+								</UserDefinedAction>
+							</Action>
+							<StartTrigger>
+								<ConditionGroup>
+									<Condition name="near_the_goal" delay="0" conditionEdge="none">
+										<ByEntityCondition>
+											<TriggeringEntities triggeringEntitiesRule="any">
+												<EntityRef entityRef="ego" />
+											</TriggeringEntities>
+											<EntityCondition>
+												<DistanceCondition freespace="false" rule="lessThan" value="60.0" relativeDistanceType="euclidianDistance" coordinateSystem="entity" routingAlgorithm="undefined">
+													<Position>
+														<WorldPosition x="120.0" y="-129.8" z="0.0" h="0" p="0" r="0" />
+													</Position>
+												</DistanceCondition>
+											</EntityCondition>
+										</ByEntityCondition>
+									</Condition>
+								</ConditionGroup>
+							</StartTrigger>
+						</Event>
 						<Event name="timeout" priority="parallel">
 							<Action name="exit_failure">
 								<UserDefinedAction>
