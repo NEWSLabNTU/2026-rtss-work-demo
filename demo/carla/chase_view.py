@@ -2,20 +2,25 @@
 """View-only chase camera for the CARLA ego (`just carla::view`).
 
 CARLA runs offscreen (`just carla::server`), so nothing shows its world. This client
-spawns one RGB camera, NOT attached to the hero, and moves it behind the hero
-(role_name=hero) every world tick, drawing its frames in a pygame window on
-$DISPLAY. It never spawns a vehicle and never applies control. Because the
-camera is not the hero's child, it does not change the hero's lifecycle:
-scensim spawns and despawns the hero per scenario, and the camera waits for
-the next one. If the camera itself is destroyed (an episode change or a world
-reload), it is spawned again on the new world.
+attaches one RGB camera to the hero (role_name=hero) behind and above it (a spring
+arm that does not collide), and draws its frames in a pygame window on $DISPLAY.
+It never spawns a vehicle, never applies control and never changes world settings.
 
-The cost is one extra camera render on the CARLA GPU (default 960x540 at
-20 Hz). Esc, q or closing the window ends it; the camera is destroyed on exit.
+The camera exists only while a hero does, as scensim expects of sensors: scensim's
+world server destroys any sensor whose vehicle is gone at its next Initialize
+("Found N sensor(s) whose vehicle is gone"), and an unattached camera counts as one.
+So when the hero disappears (the scenario despawned it), this client stops and
+destroys its camera itself, and when a new hero appears (the next scenario), it
+attaches a new one. While CARLA is not ticked (scensim runs it synchronous and
+ticks it only during a scenario), the window stays up and says so.
+
+The cost is one extra camera render on the CARLA GPU (default 960x540 at 20 Hz).
+Esc, q, closing the window, Ctrl-C or SIGTERM ends it; the camera is destroyed on exit.
 """
 import argparse
 import math
 import queue
+import signal
 import sys
 import time
 
@@ -33,25 +38,15 @@ def find_hero(world, role):
     return None
 
 
-def chase_transform(hero, back, up, pitch):
-    t = hero.get_transform()
-    yaw = math.radians(t.rotation.yaw)
-    loc = carla.Location(
-        x=t.location.x - back * math.cos(yaw),
-        y=t.location.y - back * math.sin(yaw),
-        z=t.location.z + up,
-    )
-    return carla.Transform(loc, carla.Rotation(pitch=pitch, yaw=t.rotation.yaw))
-
-
-def spawn_camera(world, args, frames):
+def spawn_camera(world, hero, args, frames):
     bp = world.get_blueprint_library().find("sensor.camera.rgb")
     bp.set_attribute("image_size_x", str(args.width))
     bp.set_attribute("image_size_y", str(args.height))
     bp.set_attribute("fov", str(args.fov))
     bp.set_attribute("sensor_tick", str(1.0 / args.rate))
     bp.set_attribute("role_name", ROLE)
-    cam = world.spawn_actor(bp, carla.Transform(carla.Location(z=200.0)))
+    mount = carla.Transform(carla.Location(x=-args.back, z=args.up), carla.Rotation(pitch=args.pitch))
+    cam = world.spawn_actor(bp, mount, attach_to=hero, attachment_type=carla.AttachmentType.SpringArmGhost)
 
     def on_image(img):
         a = np.frombuffer(img.raw_data, dtype=np.uint8).reshape((img.height, img.width, 4))
@@ -62,6 +57,26 @@ def spawn_camera(world, args, frames):
 
     cam.listen(on_image)
     return cam
+
+
+def drop_camera(cam):
+    """Stop the stream first, then destroy: a destroyed sensor with a live stream makes
+    the server log "Invalid session: no stream available" for every frame."""
+    if cam is None:
+        return
+    try:
+        cam.stop()
+    except RuntimeError:
+        pass
+    try:
+        if cam.is_alive:
+            cam.destroy()
+    except RuntimeError:
+        pass
+
+
+def on_sigterm(signum, frame):
+    raise KeyboardInterrupt
 
 
 def main():
@@ -78,6 +93,7 @@ def main():
     p.add_argument("--pitch", type=float, default=-12.0)
     p.add_argument("--fullscreen", action="store_true")
     args = p.parse_args()
+    signal.signal(signal.SIGTERM, on_sigterm)
 
     client = carla.Client(args.host, args.port)
     client.set_timeout(20.0)
@@ -89,30 +105,40 @@ def main():
     font = pygame.font.SysFont("monospace", 20)
     frames = queue.Queue(maxsize=2)
 
-    world = cam = None
+    cam = None
+    cam_parent = None  # the hero actor id the camera is attached to
     episode = None
     try:
         while True:
             for ev in pygame.event.get():
                 if ev.type == pygame.QUIT or (ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_q)):
                     return 0
+            status = None
             try:
                 world = client.get_world()
-                if world.id != episode:  # a new episode: the old camera is gone with it
-                    episode, cam = world.id, None
-                world.wait_for_tick(5.0)
-                if cam is None or not cam.is_alive:
-                    cam = spawn_camera(world, args, frames)
+                if world.id != episode:  # a new episode: the old camera went with the old world
+                    episode, cam, cam_parent = world.id, None, None
+                try:
+                    world.wait_for_tick(1.0)
+                except RuntimeError:
+                    status = "CARLA is not ticking (no scenario running)"
                 hero = find_hero(world, args.role)
-                status = None
                 if hero is None:
-                    status = f"waiting for '{args.role}' (spawned by the scenario)"
+                    if cam is not None:  # the scenario despawned the hero: no orphan sensor left behind
+                        drop_camera(cam)
+                        cam, cam_parent = None, None
+                    status = status or f"waiting for '{args.role}' (spawned by the scenario)"
                 else:
-                    cam.set_transform(chase_transform(hero, args.back, args.up, args.pitch))
-                    v = hero.get_velocity()
-                    status = f"{args.role}  {math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z):5.2f} m/s"
+                    if cam is not None and (cam_parent != hero.id or not cam.is_alive):
+                        drop_camera(cam)
+                        cam, cam_parent = None, None
+                    if cam is None:
+                        cam, cam_parent = spawn_camera(world, hero, args, frames), hero.id
+                    if status is None:
+                        v = hero.get_velocity()
+                        status = f"{args.role}  {math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z):5.2f} m/s"
             except RuntimeError as e:  # CARLA restarting or busy: keep the window, retry
-                status, cam = f"CARLA: {e}", None
+                status, cam, cam_parent = f"CARLA: {e}", None, None
                 time.sleep(1.0)
 
             try:
@@ -125,12 +151,7 @@ def main():
     except KeyboardInterrupt:
         return 0
     finally:
-        if cam is not None:
-            try:
-                cam.stop()
-                cam.destroy()
-            except RuntimeError:
-                pass
+        drop_camera(cam)
         pygame.quit()
 
 
