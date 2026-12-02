@@ -52,6 +52,9 @@ on() {
   else ssh -o BatchMode=yes -o ConnectTimeout=5 "$LAPTOP" "cd $LAPTOP_REPO && $*"; fi
 }
 # start <host> <part> <display|-> <command...>: a transient user unit rtss-<part>.
+# The command is resolved inside the unit (env PATH=...), not by systemd-run with the
+# ssh session's PATH: a snap `just` runs in its own snap.* cgroup scope, outside the
+# unit, and survives its stop (the laptop's orphans, 2026-12-03).
 start() {
   local host="$1" part="$2" disp="$3"; shift 3
   if on "$host" "systemctl --user is-active --quiet rtss-$part"; then say "$host: rtss-$part already running"; return 0; fi
@@ -64,7 +67,7 @@ start() {
       -p StandardOutput=append:\"\$PWD/build/booth/$part.log\" -p StandardError=append:\"\$PWD/build/booth/$part.log\" \
       -E PATH=$UNIT_PATH -E HOME=\"\$HOME\" -E USER=\"\$USER\" \
       $( [ "$disp" != - ] && echo "-E DISPLAY=$disp" ) \
-      $*" || die "$host: could not start rtss-$part"
+      /usr/bin/env PATH=$UNIT_PATH $*" || die "$host: could not start rtss-$part"
   say "$host: rtss-$part started"
 }
 stop() {
