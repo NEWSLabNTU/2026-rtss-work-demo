@@ -2,6 +2,8 @@
 """Tell the act daemon that the scenario reached its trigger (CARLA demo C4).
 
   act_trigger.py <socket> <command>       e.g. act_trigger.py build/timeline/<id>/act.sock hpc-loss
+  act_trigger.py udp:<host>:<port> <command>   the two-host booth: the Orin's
+                                               tools/booth/act_listener.py
 
 SSv2 runs an OpenSCENARIO CustomCommandAction whose `type` it does not know
 as a command line (openscenario_interpreter ForkExecCommand): it forks,
@@ -30,9 +32,15 @@ def main():
         print("act_trigger: usage: act_trigger.py <socket> <command>", file=sys.stderr)
         return 0
     path, cmd = sys.argv[1], sys.argv[2]
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    if path.startswith("udp:"):
+        host, port = path[4:].rsplit(":", 1)
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        dest = (host, int(port))
+    else:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        dest = path
     try:
-        s.sendto(cmd.encode(), path)
+        s.sendto(cmd.encode(), dest)
         print(f"act_trigger: sent {cmd} to {path}", file=sys.stderr)
     except OSError as e:
         print(f"act_trigger: {cmd} not delivered to {path}: {e}", file=sys.stderr)

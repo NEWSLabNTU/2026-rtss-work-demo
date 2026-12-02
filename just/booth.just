@@ -48,6 +48,14 @@ island-flash:
 scenario xosc="demo/carla/scenarios/town01_island_takeover.xosc":
     tools/booth/booth.sh scenario {{xosc}}
 
+# HPC loss by hand: the availability gate stops (SIGSTOP); the island alone detects it.
+hpc-loss:
+    tools/booth/booth.sh hpc-loss
+
+# The gate resumes (SIGCONT). The island's loss latch holds until the board resets.
+hpc-restore:
+    tools/booth/booth.sh hpc-restore
+
 # The driver takes over, once: what SPACE in `just l3::button` or the board's SW1 sends.
 takeover:
     tools/booth/booth.sh takeover

@@ -23,6 +23,7 @@
 #   booth.sh island-flash               build (if needed) and flash the gate image
 #   booth.sh scenario [xosc]            one SSv2 scenario on the laptop (one per ego start)
 #   booth.sh takeover                   the driver's takeover, once (SPACE / SW1 by script)
+#   booth.sh hpc-loss|hpc-restore       SIGSTOP / SIGCONT the availability gate (the encore)
 #   booth.sh logs <part> [-f]           build/booth/<part>.log (on its host)
 set -uo pipefail
 
@@ -36,6 +37,7 @@ DISPLAY_LAPTOP="${BOOTH_DISPLAY_LAPTOP:-:1}"
 # The act's scenario, a path in both checkouts. odd_monitor reads its ODD from it
 # (IslandOddPolygon, IslandOddMaxSpeed); without one it bounds the speed only.
 BOOTH_XOSC="${BOOTH_XOSC:-demo/carla/scenarios/town01_island_takeover.xosc}"
+ACT_PORT="${BOOTH_ACT_PORT:-7470}"
 UNIT_PATH='$HOME/.local/bin:$HOME/.cargo/bin:/snap/bin:/usr/local/bin:/usr/bin:/bin'
 PYOCD="$ISLAND/.venv-board/bin/pyocd"
 
@@ -182,8 +184,13 @@ autoware_up() {
   done
   start orin takeover - just carla::takeover "scenario_file:=$REPO/$BOOTH_XOSC"
   start orin rviz "$DISPLAY_ORIN" just carla::rviz
+  # The encore's HPC-loss button, pressed by the laptop's SSv2 over UDP.
+  start orin act - python3 -u tools/booth/act_listener.py --port "$ACT_PORT" --allow "${LAPTOP#*@}"
 }
-autoware_down() { for p in rviz takeover ego; do stop orin "$p"; done; }
+autoware_down() {
+  alive orin takeover && hpc_restore >/dev/null 2>&1  # a SIGSTOPped gate cannot stop
+  for p in act rviz takeover ego; do stop orin "$p"; done
+}
 
 up() {
   # The router first: the island and both halves of the ego dial it. CARLA before
@@ -231,8 +238,18 @@ scenario() {
   local t=0; until board_nodes_ok; do t=$((t + 5)); [ $t -ge 60 ] && die "no island nodes after the reset"; sleep 5; done
   start orin takeover - just carla::takeover "scenario_file:=$REPO/$x"
   sleep 5
-  on laptop "OUTPUT_DIR=\$HOME/rtss-runs/\$(date +%m%d-%H%M%S) just carla::scenario '$x'"
+  alive orin act || start orin act - python3 -u tools/booth/act_listener.py --port "$ACT_PORT" --allow "${LAPTOP#*@}"
+  # The encore's CustomCommandAction runs $SAI_ACT_TRIGGER hpc-loss on the laptop.
+  on laptop "SAI_ACT_TRIGGER='python3 -I \$PWD/demo/carla/act_trigger.py udp:$ORIN_IP:$ACT_PORT' \
+    OUTPUT_DIR=\$HOME/rtss-runs/\$(date +%m%d-%H%M%S) just carla::scenario '$x'"
 }
+# hpc-loss / hpc-restore by hand: SIGSTOP / SIGCONT the availability gate.
+hpc_signal() {
+  local pid; pid=$(pgrep -u "$USER" -x availability_ga) || die "no availability gate running"
+  kill -"$1" "$pid" && say "gate pid $pid: SIG$1"
+}
+hpc_loss() { hpc_signal STOP; }
+hpc_restore() { hpc_signal CONT; }
 # takeover: the driver's response, once (what SPACE in `just l3::button` or SW1 sends).
 takeover() { ros10 "timeout 20 ros2 topic pub --once /demo/driver/response std_msgs/msg/Empty '{}'" >/dev/null && say "driver takeover sent"; }
 
@@ -243,6 +260,7 @@ case "${1:-}" in
   island-up) island_up ;; island-down) island_down ;; island-flash) island_flash ;;
   scenario) shift; scenario "$@" ;;
   takeover) takeover ;;
+  hpc-loss) hpc_loss ;; hpc-restore) hpc_restore ;;
   logs) shift; logs "$@" ;;
   *) sed -n '2,/^set -uo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
