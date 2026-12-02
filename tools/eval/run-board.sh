@@ -177,7 +177,7 @@
 # act), RB_RTF_MIN (0.95), ENGAGE_SECS (300) and CARLA_HOLD_SECS (5)
 # and TRIGGER_SECS (180) (scenario.py's), RB_TRIGGER (scenario | button),
 # CARLA_EGO_ARGS (more ego launch arguments; allow_manual:=true
-# is always passed), CARLA_DIR / CSB_DIR (just/carla.just).
+# is always passed), CARLA_DIR / SCENSIM_DIR (CSB_DIR, the old name) (just/carla.just).
 #
 # Preflight (phase9-U5), after the lock, before anything is flashed. Each
 # failure prints one line `run-board: REFUSED <reason>` (kept in
