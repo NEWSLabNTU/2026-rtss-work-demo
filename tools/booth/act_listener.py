@@ -65,4 +65,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:  # the unit's stop (KillSignal=SIGINT)
+        sys.exit(0)

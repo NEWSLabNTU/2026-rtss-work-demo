@@ -7,8 +7,8 @@ needs a terminal left open.
 
 | host | runs | units |
 | --- | --- | --- |
-| laptop `192.168.71.1` (x86, RTX 4070) | CARLA 0.9.16, a zenoh router linked to the Orin's, scensim's scenario side (Cyclone domain 9), acb_bridge + vehicle agent, the CARLA view on `:1` | `carla::server router carla::sim acb carla::view` |
-| AGX Orin `192.168.71.2` | the stock zenoh router `:7447`, Autoware 1.5.0 (`carla::ego-orin`), takeover_demo, RViz on `:1`, the island gateway (serial) | `router island-gateway ego takeover rviz` |
+| laptop `192.168.71.1` (x86, RTX 4070) | CARLA 0.9.16, a zenoh router linked to the Orin's, scensim's scenario side (Cyclone domain 9), acb_bridge + vehicle agent, the CARLA view on `:1` | `carla-server router carla-sim acb carla-view` |
+| AGX Orin `192.168.71.2` | the stock zenoh router `:7447`, Autoware 1.5.0 (`carla::ego-orin`), takeover_demo, RViz on `:1`, the island gateway (serial) | `router island-gateway ego takeover rviz act` |
 | NXP MR-CANHUBK344 | the safety island (Zephyr + nano-ros), on the zenoh link | (firmware; reset over SWD) |
 
 ## Cables

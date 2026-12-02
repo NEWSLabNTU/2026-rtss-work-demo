@@ -132,12 +132,12 @@ island_flash() {
 }
 
 carla_up() {
-  start laptop carla::server - env -u DISPLAY just carla::server
-  wait_for 120 "CARLA on the laptop (2000)" laptop carla::server "$(port_up 2000)"
+  start laptop carla-server - env -u DISPLAY just carla::server
+  wait_for 120 "CARLA on the laptop (2000)" laptop carla-server "$(port_up 2000)"
   start laptop router - just carla::router-laptop
   wait_for 30 "the laptop router linked to the Orin" laptop router "ss -tn | grep -q '$ORIN_IP:7447'"
-  start laptop carla::sim - just carla::sim
-  wait_for 180 "the scenario side's agent relay (5560)" laptop carla::sim "$(port_up 5560)"
+  start laptop carla-sim - just carla::sim
+  wait_for 180 "the scenario side's agent relay (5560)" laptop carla-sim "$(port_up 5560)"
   start laptop acb - just carla::acb
   local t=0; say "waiting for /clock from acb (up to 180s)"
   until clock_ok; do
@@ -145,10 +145,10 @@ carla_up() {
     t=$((t + 5)); [ $t -ge 180 ] && die "no /clock publisher after 180s"; sleep 5
   done
   say "ready: /clock from acb"
-  if on laptop "just --show carla::view >/dev/null 2>&1"; then start laptop carla::view "$DISPLAY_LAPTOP" just carla::view
+  if on laptop "just --show carla::view >/dev/null 2>&1"; then start laptop carla-view "$DISPLAY_LAPTOP" just carla::view
   else say "laptop: no carla::view recipe yet; skipping the CARLA window"; fi
 }
-carla_down() { for p in carla::view acb carla::sim router carla::server; do stop laptop "$p"; done; }
+carla_down() { for p in carla-view acb carla-sim router carla-server; do stop laptop "$p"; done; }
 
 # The units inherit the user manager's limits, not limits.d: a manager started before
 # setup.sh's rtprio step runs gate-rt at SCHED_OTHER. A reboot (with linger) fixes it.
@@ -197,7 +197,7 @@ up() {
   # acb, the island before Autoware (the gate's inputs), Autoware before acb's /clock.
   autoware_router_up
   island_up
-  start laptop carla::server - env -u DISPLAY just carla::server
+  start laptop carla-server - env -u DISPLAY just carla::server
   autoware_up
   carla_up
   say "booth is up. Run a scenario: booth.sh scenario <xosc>   (one per ego start)"
@@ -224,19 +224,23 @@ logs() {
   local f="build/booth/$part.log" cmd="cat"; [ "${1:-}" = -f ] && cmd="tail -n 50 -f"
   if on orin "[ -f $f ]"; then on orin "$cmd $f"
   elif on laptop "[ -f $f ]"; then ssh -t "$LAPTOP" "cd $LAPTOP_REPO && $cmd $f"
-  else die "no log for '$part' on either host (parts: router island-gateway ego takeover rviz | carla::server router carla::sim acb carla::view)"; fi
+  else die "no log for '$part' on either host (parts: router island-gateway ego takeover rviz act | carla-server router carla-sim acb carla-view)"; fi
 }
 # scenario [xosc]: the takeover nodes restarted on this act's ODD, then the act.
 scenario() {
   local x="${1:-$BOOTH_XOSC}"
   [ -f "$REPO/$x" ] || die "no $x in the Orin's checkout (odd_monitor reads the ODD from it)"
   alive laptop acb || die "acb is not running (booth.sh carla-up)"
+  # odd_monitor reads the ODD from the scenario when it declares one; the
+  # encore declares none (its trigger is the HPC loss): the speed bound only.
+  local odd=""
+  grep -q 'name="IslandOdd' "$REPO/$x" && odd="scenario_file:=$REPO/$x"
   stop orin takeover
   # A fresh island per scenario: an earlier act's latch (the loss reaction holds
   # until reboot) must not carry over (demo/carla/README.md trap 28).
   board_reset
   local t=0; until board_nodes_ok; do t=$((t + 5)); [ $t -ge 60 ] && die "no island nodes after the reset"; sleep 5; done
-  start orin takeover - just carla::takeover "scenario_file:=$REPO/$x"
+  start orin takeover - just carla::takeover $odd
   sleep 5
   alive orin act || start orin act - python3 -u tools/booth/act_listener.py --port "$ACT_PORT" --allow "${LAPTOP#*@}"
   # The encore's CustomCommandAction runs $SAI_ACT_TRIGGER hpc-loss on the laptop.
