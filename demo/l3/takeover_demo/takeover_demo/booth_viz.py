@@ -4,7 +4,7 @@ Publishes /demo/viz/markers (visualization_msgs/MarkerArray) at 5 Hz:
 
   odd      the scenario's ODD polygon (IslandOddPolygon, Autoware map frame),
            an outline and a translucent fill: green inside, red after the exit
-  label    above the ego on screen (Autoware's `viewer` frame, which RViz centres
+  label    below the screen centre (Autoware's `viewer` frame, which RViz centres
            on and which follows the ego, and outlives it between acts): the state a
            visitor should read (AUTONOMOUS / TAKEOVER REQUESTED 7 s / DRIVER IN
            CONTROL / ISLAND: EMERGENCY STOP ...), and the ODD under it
@@ -68,10 +68,12 @@ class BoothViz(Node):
     def __init__(self):
         super().__init__('booth_viz')
         self.stale_s = self.declare_parameter('stale_s', 1.5).value
-        # The booth's RViz is top-down (TopDownOrtho, 7 px/m): the label sits
-        # `label_offset` m above the screen centre, `label_size` m tall (~35 px).
+        # The booth's RViz is top-down (TopDownOrtho, 7 px/m) on Autoware's `viewer`
+        # frame, which sits ~18 m behind the ego: the label block goes `label_offset` m
+        # from the screen centre (below it, on the dark map, clear of the ego and its
+        # trajectory), `label_size` m tall (~35 px).
         self.frame = self.declare_parameter('label_frame', 'viewer').value
-        self.offset = self.declare_parameter('label_offset', 16.0).value
+        self.offset = self.declare_parameter('label_offset', -24.0).value
         self.size = self.declare_parameter('label_size', 5.0).value
         scenario = self.declare_parameter('scenario_file', '').value
         self.poly = None
@@ -207,7 +209,7 @@ class BoothViz(Node):
         sub = self.base('label', 1, Marker.TEXT_VIEW_FACING, self.frame)
         sub.frame_locked = True
         sub.pose.position.y, sub.pose.position.z = self.offset - self.size * 0.9, 5.0
-        sub.scale.z = self.size * 0.55
+        sub.scale.z = self.size * 0.7
         sub.color = rgba(RED if exit_now else WHITE)
         sub.text = self.odd_line()
         out.markers.append(sub)
