@@ -113,6 +113,39 @@ carla-server:
 carla-sim:
     just _carla-env 'exec just -f "{{SCENSIM_DIR}}/justfile" run ego_launch:=none vehicle_physics:=none'
 
+# The Autoware half of the ego on the AGX Orin (blocks; two-host). scensim's `just ego-av`
+# without acb_bridge and the vehicle agent, which run on the laptop (`just carla-acb`):
+# play_launch of autoware_sim_profile's autoware.launch.xml, the file acb_launch's
+# carla_simulator.launch.xml includes, with ego-av's sourcing order (Autoware, scensim's
+# Autoware fix overlay, this repo's ego overlay + patched rclcpp, scensim's install) and
+# play_launch flags, and carla-ego's overlay arguments. Only the profile packages are
+# built in SCENSIM_DIR on arm64 (carla-sys has no arm64 build); the Town01 map dir is a
+# copy of the laptop's (rsync -aL). /clock comes from acb on the laptop over zenoh.
+carla-ego-orin *args="":
+    #!/usr/bin/env bash
+    if ! (exec 3<>/dev/tcp/127.0.0.1/7447) 2>/dev/null; then
+        echo "carla-ego-orin: nothing listens on 127.0.0.1:7447 -- start the router first (just l3-router)" >&2; exit 1
+    fi
+    s="{{SCENSIM_DIR}}"
+    [ -f "$s/install/autoware_sim_profile/share/autoware_sim_profile/launch/autoware.launch.xml" ] \
+        || { echo "carla-ego-orin: no autoware_sim_profile in $s/install (setup.sh --run scensim-orin)" >&2; exit 1; }
+    map="$s/data/carla-autoware-bridge/Town01"
+    [ -f "$map/lanelet2_map.osm" ] || { echo "carla-ego-orin: no Town01 map at $map (setup.sh --run scensim-orin)" >&2; exit 1; }
+    ws="$PWD/{{L3_HOST_WS}}/install"
+    args="map_path:=$map rviz:=false"
+    args+=" operation_mode_availability_topic:=/system/operation_mode/availability_raw"
+    args+=" l3_diagnostic_graph_path:=$ws/{{CARLA_GRAPH}} ${CARLA_EGO_ARGS:-} {{args}}"
+    log_dir="$PWD/build/carla-ego-orin/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$log_dir"
+    exec just _carla-env "source /opt/autoware/1.5.0/setup.bash >/dev/null 2>&1 && \
+        source \"$s/scripts/autoware_overlay.bash\" && scensim_autoware_overlay_source \"$s/third_party/autoware_overlay\" true && \
+        source \"$PWD/demo/carla/ego-overlay.bash\" && source \"$s/install/setup.bash\" && \
+        export RMW_IMPLEMENTATION=\$EGO_RMW_IMPLEMENTATION ROS_DOMAIN_ID=\$EGO_ROS_DOMAIN_ID && unset CYCLONEDDS_URI ROS_LOCALHOST_ONLY && \
+        echo \"carla-ego-orin: \$RMW_IMPLEMENTATION, domain \$ROS_DOMAIN_ID, args $args\" && \
+        exec play_launch launch --disable-diagnostics --web-addr 0.0.0.0:8082 \
+            --container-mode observable --composable-respawn on-crash --log-dir \"$log_dir\" \
+            -c \"$PWD/demo/carla/play_launch.yaml\" \
+            autoware_sim_profile autoware.launch.xml $args"
+
 # The ego on rmw_zenoh_cpp, domain 10, the island's overlay, the merged graph (blocks). C1
 carla-ego:
     #!/usr/bin/env bash
