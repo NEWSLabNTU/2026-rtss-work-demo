@@ -168,6 +168,45 @@ carla-rclcpp:
     echo "$ver" > $dir/version
     echo "carla-rclcpp: rclcpp $ver + $(basename "$patch") in $(( $(date +%s) - start )) s -> $dir/install/rclcpp/lib"
 
+# ---- Two hosts: CARLA + acb on the laptop, Autoware on the AGX Orin ----------------
+# The CARLA client library has no arm64 build, so scensim's `just ego-av` is cut along
+# its own seam (acb_launch carla_simulator.launch.xml = the Autoware profile + acb_bridge):
+# the laptop runs CARLA, the scenario side (`just carla-sim`, Cyclone domain 9, local),
+# acb_bridge and the vehicle agent (`just carla-acb`); the Orin runs the Autoware profile
+# (`just carla-ego-orin` there), the stock router, the island gateway and takeover_demo.
+# They meet on rmw_zenoh_cpp, domain 10: the laptop's router (`just carla-router-laptop`)
+# is connected to the Orin's (tcp/192.168.71.2:7447), router to router, and the laptop's
+# nodes use the default tcp/localhost:7447. Peer sessions listen on localhost only, so
+# no peer mesh forms across the hosts; each topic crosses the link once, between the
+# routers. The link: direct Ethernet, laptop 192.168.71.1, Orin 192.168.71.2.
+#
+#   laptop: just carla-server; just carla-router-laptop; just carla-sim; just carla-acb
+#   orin:   just l3-router; just carla-ego-orin; just carla-takeover
+#   laptop: just carla-scenario <xosc>
+ORIN_ROUTER := env("ORIN_ROUTER", "tcp/192.168.71.2:7447")
+
+# The laptop's rmw_zenohd on localhost:7447, connected to the Orin's router (blocks). two-host
+carla-router-laptop port="7447":
+    #!/usr/bin/env bash
+    if ss -ltn | awk '{print $4}' | grep -qE "[:.]{{port}}$"; then echo "carla-router-laptop: {{port}} is already listening"; exit 1; fi
+    echo "carla-router-laptop: listen tcp/localhost:{{port}}, connect {{ORIN_ROUTER}}"
+    exec env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin bash -c \
+        'source /opt/ros/humble/setup.bash; export ZENOH_CONFIG_OVERRIDE="listen/endpoints=[\"tcp/localhost:{{port}}\"];connect/endpoints=[\"{{ORIN_ROUTER}}\"]"; exec ros2 run rmw_zenoh_cpp rmw_zenohd'
+
+# acb_bridge + the vehicle agent on zenoh, domain 10, no Autoware (blocks; after carla-sim). two-host
+carla-acb *args="":
+    #!/usr/bin/env bash
+    if ! (exec 3<>/dev/tcp/127.0.0.1/7447) 2>/dev/null; then
+        echo "carla-acb: nothing listens on 127.0.0.1:7447 -- start the router first (just carla-router-laptop)" >&2; exit 1
+    fi
+    [ -f "{{SCENSIM_DIR}}/install/setup.bash" ] || { echo "carla-acb: {{SCENSIM_DIR}} is not built (just carla-check)" >&2; exit 1; }
+    map="{{SCENSIM_DIR}}/data/carla-autoware-bridge/Town01"
+    exec just _carla-env "source /opt/ros/humble/setup.bash && source /opt/autoware/1.5.0/setup.bash >/dev/null 2>&1 && \
+        source \"{{SCENSIM_DIR}}/install/setup.bash\" && \
+        export RMW_IMPLEMENTATION=\$EGO_RMW_IMPLEMENTATION ROS_DOMAIN_ID=\$EGO_ROS_DOMAIN_ID && unset CYCLONEDDS_URI ROS_LOCALHOST_ONLY && \
+        echo \"carla-acb: \$RMW_IMPLEMENTATION, domain \$ROS_DOMAIN_ID, map $map\" && \
+        exec ros2 launch \"$PWD/demo/carla/acb-laptop.launch.xml\" map_path:=\"$map\" {{args}}"
+
 # ---- C8: the proof cast ---------------------------------------------------------
 # One act on the board (run-board.sh --sim carla, args as there: [options] a|b|encore
 # <run-id>), the dashboard demo/carla/cast_dashboard.py on CAST_DISPLAY (:3, a

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The laptop half of the two-host CARLA ego (`just carla-acb`): acb_bridge and scensim's
+     vehicle agent, without Autoware. Autoware runs on the AGX Orin (`just carla-ego-orin`);
+     the two meet on rmw_zenoh_cpp, domain 10, through the laptop's router
+     (`just carla-router-laptop`), which is connected to the Orin's (tcp/192.168.71.2:7447).
+
+     This is scensim v0.2.1's `just ego-av` cut along its own seam: ego-av launches
+     acb_launch carla_simulator.launch.xml, which is two includes, the Autoware profile
+     (autoware_sim_profile autoware.launch.xml, with the vehicle agent as its extra_launch)
+     and acb_bridge.launch.xml. The CARLA client library has no arm64 build, so acb_bridge
+     stays beside CARLA; the vehicle agent stays beside the scenario's agent relay (5560).
+     Every argument below is the value carla_simulator.launch.xml / ego-av gives it. -->
+<launch>
+  <arg name="map_path" description="the Town directory (lanelet2 map, point cloud, carla/)"/>
+  <arg name="vehicle_model" default="tesla_model3"/>
+  <arg name="carla_host" default="localhost"/>
+  <arg name="carla_port" default="2000"/>
+  <!-- scensim_carla_world's sensor-release sockets: its ssv2_port (5555) + 1 and + 2 -->
+  <arg name="release_notify_endpoint" default="tcp://127.0.0.1:5556"/>
+  <arg name="release_ack_endpoint" default="tcp://127.0.0.1:5557"/>
+  <arg name="relay" default="tcp://localhost:5560" description="the scenario's agent relay"/>
+
+  <include file="$(find-pkg-share acb_bridge)/launch/acb_bridge.launch.xml">
+    <!-- traffic lights are fusion-only (V2X from acb), so the traffic light camera is not spawned -->
+    <arg name="disabled_sensors" value="camera6/camera_link"/>
+    <arg name="vehicle_config" value="$(find-pkg-share sim_vehicle_spec)/generated/$(var vehicle_model)/carla_sensors.yaml"/>
+    <arg name="autoware_spec_hash_file" value="$(find-pkg-share $(var vehicle_model)_description)/config/spec_hash.yaml"/>
+    <!-- CARLA's blueprint physics: `just carla-sim` runs scensim with vehicle_physics:=none -->
+    <arg name="carla_physics" value="none"/>
+    <arg name="carla_physics_mode" value="verify"/>
+    <!-- The pedal maps MUST match that physics, so they are the blueprint's, given explicitly.
+         acb_bridge.launch.xml's own defaults are the spec car's maps
+         (tesla_model3_description); only carla_simulator.launch.xml switches to the
+         blueprint's when carla_physics is none. Spec maps on blueprint physics turn
+         Autoware's -1.0 m/s^2 into ~0.2 throttle and the ego overshoots 4.17 m/s to
+         7.06 m/s (scensim issue 247). -->
+    <arg name="accel_map_path" value="$(find-pkg-share acb_bridge)/config/blueprint/$(var vehicle_model)/accel_map.csv"/>
+    <arg name="brake_map_path" value="$(find-pkg-share acb_bridge)/config/blueprint/$(var vehicle_model)/brake_map.csv"/>
+    <arg name="carla_address" value="$(var carla_host)"/>
+    <arg name="carla_port" value="$(var carla_port)"/>
+    <arg name="vehicle_name" value="hero"/>
+    <arg name="publish_clock" value="true"/>
+    <!-- the agent initializes localization at the scenario's start pose (ego-av's default) -->
+    <arg name="seed_localization_on_attach" value="false"/>
+    <arg name="traffic_light_map_path" value="$(var map_path)/carla/traffic_lights.yaml"/>
+    <arg name="map_origin_path" value="$(var map_path)/carla/map_origin.yaml"/>
+    <arg name="release_notify_endpoint" value="$(var release_notify_endpoint)"/>
+    <arg name="release_ack_endpoint" value="$(var release_ack_endpoint)"/>
+  </include>
+
+  <include file="$(find-pkg-share scensim_launch)/launch/vehicle_agent.launch.xml">
+    <arg name="map_path" value="$(var map_path)"/>
+    <arg name="use_sim_time" value="true"/>
+    <arg name="relay" value="$(var relay)"/>
+    <arg name="vehicle_model" value="$(var vehicle_model)"/>
+  </include>
+</launch>
