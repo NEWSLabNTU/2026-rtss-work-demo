@@ -234,11 +234,19 @@ carla-acb *args="":
     fi
     [ -f "{{SCENSIM_DIR}}/install/setup.bash" ] || { echo "carla-acb: {{SCENSIM_DIR}} is not built (just carla-check)" >&2; exit 1; }
     map="{{SCENSIM_DIR}}/data/carla-autoware-bridge/Town01"
+    # Under play_launch on scensim's ego web port (SCENSIM_WEB_PORT + 2 = 8082), as `just
+    # ego-av` runs: scensim's carla_up.sh (`just carla-scenario`) takes the ego for a
+    # separate stack only when a `play_launch launch ... --web-addr <ip>:8082` process
+    # exists. Without one, it restarts carla-sim's ego-less stack WITH an ego of its own,
+    # a second Autoware on this laptop. 127.0.0.1: the web UI is not exposed on the link.
+    web=$(( ${SCENSIM_WEB_PORT:-8080} + 2 ))
+    if ss -ltn | awk '{print $4}' | grep -qE "[:.]$web$"; then echo "carla-acb: $web is taken (another ego stack?)" >&2; exit 1; fi
     exec just _carla-env "source /opt/ros/humble/setup.bash && source /opt/autoware/1.5.0/setup.bash >/dev/null 2>&1 && \
         source \"{{SCENSIM_DIR}}/install/setup.bash\" && \
         export RMW_IMPLEMENTATION=\$EGO_RMW_IMPLEMENTATION ROS_DOMAIN_ID=\$EGO_ROS_DOMAIN_ID && unset CYCLONEDDS_URI ROS_LOCALHOST_ONLY && \
         echo \"carla-acb: \$RMW_IMPLEMENTATION, domain \$ROS_DOMAIN_ID, map $map\" && \
-        exec ros2 launch \"$PWD/demo/carla/acb-laptop.launch.xml\" map_path:=\"$map\" {{args}}"
+        exec play_launch launch --disable-diagnostics --web-addr 127.0.0.1:$web \
+            --log-dir \"{{SCENSIM_DIR}}/play_log/ego\" \"$PWD/demo/carla/acb-laptop.launch.xml\" map_path:=\"$map\" {{args}}"
 
 # A view-only chase camera behind the hero on DISPLAY (default :1), in a window; no
 # vehicle is spawned and no control is applied (demo/carla/chase_view.py says how).
