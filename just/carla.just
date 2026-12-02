@@ -1,17 +1,18 @@
 # ---- CARLA demo, unit C1: the CARLA ego on the island's domain ----------------
 # docs/design/carla-island-demo.md section 1.2 and 5; how to run it:
-# demo/carla/README.md. The ego (Autoware 1.5.0 + acb_bridge + acb_agent,
-# carla-scenario-bridge's `just ego-av`) runs on rmw_zenoh_cpp, domain 10,
+# demo/carla/README.md. The ego (Autoware 1.5.0 + acb_bridge + the vehicle
+# agent, scensim's `just ego-av`) runs on rmw_zenoh_cpp, domain 10,
 # through the stock router (`just l3-router`), with this repo's overlay
 # (build/l3-host-ws, `just l3-host-ws`) sourced between Autoware and acb, so
 # tier4_system_launch is the overlay's (stock MRM off) and the availability
 # converter publishes .../availability_raw for takeover_demo's gate. The
-# scenario side (csb bridge, agent relay, SSv2) stays on Cyclone domain 9; the
-# two meet over the relay's TCP socket (5560).
+# scenario side (scensim's bridge, agent relay, SSv2) stays on Cyclone domain 9;
+# the two meet over the relay's TCP socket (5560).
 #
+#   just carla-check               0. the scensim checkout is SCENSIM_REF, built, Town01 there
 #   just carla-server              1. CARLA 0.9.16 offscreen (blocks)
 #   just l3-router                 2. the stock zenoh router, 7447 (blocks)
-#   just carla-sim                 3. csb bridge + agent relay, Cyclone domain 9 (blocks)
+#   just carla-sim                 3. world server + bridge + agent relay, Cyclone domain 9 (blocks)
 #   just carla-ego                 4. the ego on zenoh, domain 10 (blocks; wait for Startup complete)
 #   just carla-takeover            5. availability gate, odd_monitor, ... (blocks)
 #   just carla-scenario <xosc>     6. one SSv2 scenario -> its junit
@@ -28,29 +29,67 @@
 # peer sessions; C1's first start hung one composable (iv_msgs) in its
 # constructor for 7 min without it. It made the hang rarer, not impossible:
 # demo/carla/play_launch.yaml paces the start and reloads a wedged composable.
-# container_mode:=observable (CSB's default is isolated): every process is
+# container_mode:=observable (scensim's default is isolated): every process is
 # a zenoh peer and peers mesh, so one process per container (~80) instead of
 # one per composable (~200); in isolated mode 2 of 5 starts failed (a
 # subscription that never received; a drive that did not arrive).
 #
-# scenario-world-bridge (since 7696e57, the swb rename) takes project settings
-# as recipe arguments, name:=value, and refuses the old variables by name
-# (MAP_NAME, EGO_OVERLAY, EGO_LAUNCH_ARGS, EGO_PLAY_LAUNCH_ARGS,
-# EGO_CONTAINER_MODE, LAUNCH_RVIZ, OUTPUT_DIR; CARLA_RENDER in run.sh). Only
-# host settings stay in the environment: CARLA_PORT, EGO_ROS_DOMAIN_ID,
-# EGO_RMW_IMPLEMENTATION. CARLA_EGO_ARGS and OUTPUT_DIR below are this
-# repo's knobs, turned into arguments here and never handed to swb.
+# scensim (NEWSLabNTU/scensim; formerly scenario-world-bridge and
+# carla-scenario-bridge) is used from a source checkout at SCENSIM_REF, through
+# its developer recipes: its testbench workflow (`scensim run`, the pip
+# release) cannot run this ego yet -- a pilot runs on the stack's Cyclone DDS
+# and the seat's domain, under play_launch's isolated containers, and a
+# `kind: none` pilot cannot serve SSv2's Autoware ego (demo/carla/README.md,
+# "scensim v0.2.1"). Recipe by recipe:
+#   carla-server    acb's third_party/carla/run.sh (in the foreground, so
+#                   run-board.sh owns its process group; scensim's own
+#                   `just carla-start` wraps the same script in a systemd unit)
+#   carla-sim       `just run ego_launch:=none vehicle_physics:=none` (since
+#                   scensim's roadmap 073 S9 `just run` starts an ego of its own
+#                   unless told not to; the physics: see the recipe)
+#   carla-ego       `just ego-av` (unchanged)
+#   carla-scenario  `just scenario-direct` (`just scenario` is the testbench
+#                   workflow now and refuses output_directory:=)
+# scensim takes project settings as recipe arguments, name:=value, and refuses
+# the old variables by name (MAP_NAME, EGO_OVERLAY, LAUNCH_RVIZ, ...; CARLA_RENDER
+# in run.sh). Only host settings stay in the environment: CARLA_PORT,
+# EGO_ROS_DOMAIN_ID, EGO_RMW_IMPLEMENTATION. CARLA_EGO_ARGS and OUTPUT_DIR below
+# are this repo's knobs, turned into arguments here and never handed to scensim.
 
-# scenario-world-bridge checkout (formerly carla-scenario-bridge); default: a sibling of this repo.
-CSB_DIR := env("CSB_DIR", parent_directory(justfile_directory()) / "scenario-world-bridge")
+# The scensim release the demo runs on: a checkout of NEWSLabNTU/scensim at this
+# tag, built (`just build` there) with its maps (`just download-maps`).
+# `just carla-check` verifies it.
+SCENSIM_REF := "v0.2.1"
+SCENSIM_SHA := "72939722844ac0811959bbbf85f360a119944427"
+# The scensim checkout; default: a sibling `scensim` of this repo. CSB_DIR, the
+# old name, is still read when SCENSIM_DIR is not set.
+SCENSIM_DIR := env("SCENSIM_DIR", env("CSB_DIR", parent_directory(justfile_directory()) / "scensim"))
 CARLA_DIR := env("CARLA_DIR", home_directory() + "/carla-0.9.16")
 CARLA_GRAPH := "share/tier4_system_launch/config/diagnostics/autoware-carla-l3.yaml"
+
+# Check the scensim checkout: at SCENSIM_REF, built, Town01's map there. C1
+carla-check:
+    #!/usr/bin/env bash
+    d="{{SCENSIM_DIR}}"; bad=0
+    [ -f "$d/justfile" ] || { echo "carla-check: no scensim checkout at $d (set SCENSIM_DIR)" >&2; exit 1; }
+    head=$(git -C "$d" rev-parse HEAD 2>/dev/null)
+    if [ "$head" = "{{SCENSIM_SHA}}" ]; then echo "carla-check: $d is scensim {{SCENSIM_REF}} ($head)"
+    else echo "carla-check: $d is at ${head:-?} ($(git -C "$d" describe --tags 2>/dev/null)), not {{SCENSIM_REF}} ({{SCENSIM_SHA}}): git -C $d checkout {{SCENSIM_REF}}" >&2; bad=1; fi
+    if [ -n "$(git -C "$d" status --porcelain --untracked-files=no --ignore-submodules=dirty 2>/dev/null)" ]; then
+        echo "carla-check: $d has local changes:" >&2; git -C "$d" status --short --untracked-files=no --ignore-submodules=dirty >&2; bad=1; fi
+    if git -C "$d" submodule status src/autoware_carla_bridge src/scensim_carla_world src/scenario_simulator_v2 2>/dev/null | grep -q '^[-+]'; then
+        echo "carla-check: a CARLA submodule is missing or off its pin: git -C $d submodule update --init --recursive (README, From source)" >&2; bad=1; fi
+    [ -f "$d/install/scensim_launch/share/scensim_launch/launch/carla.launch.xml" ] || { echo "carla-check: $d is not built: just build there" >&2; bad=1; }
+    [ -f "$d/data/carla-autoware-bridge/Town01/lanelet2_map.osm" ] || { echo "carla-check: no Town01 map in $d/data: just download-maps there" >&2; bad=1; }
+    [ -x "{{CARLA_DIR}}/CarlaUE4.sh" ] || { echo "carla-check: no CARLA 0.9.16 at {{CARLA_DIR}} (set CARLA_DIR)" >&2; bad=1; }
+    [ "$bad" = 0 ] && echo "carla-check: ok"
+    exit $bad
 
 [private]
 _carla-env cmd:
     #!/usr/bin/env bash
     [ -f {{L3_HOST_WS}}/install/setup.bash ] || { echo "no host overlay -- run: just l3-host-ws"; exit 1; }
-    [ -f "{{CSB_DIR}}/justfile" ] || { echo "no scenario-world-bridge at {{CSB_DIR}} (set CSB_DIR)"; exit 1; }
+    [ -f "{{SCENSIM_DIR}}/justfile" ] || { echo "no scensim at {{SCENSIM_DIR}} (set SCENSIM_DIR; just carla-check)"; exit 1; }
     exec env -i HOME="$HOME" USER="$USER" TERM=dumb \
         PATH=/usr/local/bin:/usr/bin:/bin:$HOME/.cargo/bin:$HOME/.local/bin \
         CARLA_PORT="${CARLA_PORT:-2000}" \
@@ -64,11 +103,15 @@ carla-server:
     #!/usr/bin/env bash
     if ss -ltn | awk '{print $4}' | grep -qE "[:.]${CARLA_PORT:-2000}$"; then echo "carla-server: ${CARLA_PORT:-2000} is already listening"; exit 1; fi
     exec env -u DISPLAY CARLA_DIR="{{CARLA_DIR}}" \
-        "{{CSB_DIR}}/src/autoware_carla_bridge/third_party/carla/run.sh" map:=Town01 render:=offscreen
+        "{{SCENSIM_DIR}}/src/autoware_carla_bridge/third_party/carla/run.sh" map:=Town01 render:=offscreen
 
-# csb's simulation side: bridge + agent relay, Cyclone domain 9 (blocks). C1
+# scensim's simulation side: world server + bridge + agent relay, no ego, Cyclone domain 9 (blocks).
+# vehicle_physics:=none: CARLA's blueprint physics, as the demo ran before scensim's
+# 077 G55. With v0.2.1's default (the spec's physics) the ego overshot Autoware's
+# 4.17 m/s to 7.06 m/s under a -1.0 m/s^2 command and SSv2 ended the act scenarios
+# (README, "scensim v0.2.1"). C1
 carla-sim:
-    just _carla-env 'exec just -f "{{CSB_DIR}}/justfile" run'
+    just _carla-env 'exec just -f "{{SCENSIM_DIR}}/justfile" run ego_launch:=none vehicle_physics:=none'
 
 # The ego on rmw_zenoh_cpp, domain 10, the island's overlay, the merged graph (blocks). C1
 carla-ego:
@@ -76,23 +119,23 @@ carla-ego:
     if ! (exec 3<>/dev/tcp/127.0.0.1/7447) 2>/dev/null; then
         echo "carla-ego: nothing listens on 127.0.0.1:7447 -- start the router first (just l3-router)" >&2; exit 1
     fi
-    # swb's ego-av arguments: its own (overlay:=, container_mode:=, play_launch_args:=),
+    # scensim's ego-av arguments: its own (overlay:=, container_mode:=, play_launch_args:=),
     # then acb_launch carla_simulator.launch.xml's; CARLA_EGO_ARGS last, so they win
     ws="$PWD/{{L3_HOST_WS}}/install"
     args="overlay:=$PWD/demo/carla/ego-overlay.bash container_mode:=observable"
     args+=" operation_mode_availability_topic:=/system/operation_mode/availability_raw"
     args+=" l3_diagnostic_graph_path:=$ws/{{CARLA_GRAPH}} ${CARLA_EGO_ARGS:-}"
-    exec just _carla-env "echo \"carla-ego: \$EGO_RMW_IMPLEMENTATION, domain \$EGO_ROS_DOMAIN_ID\"; echo \"carla-ego: args $args\"; exec just -f \"{{CSB_DIR}}/justfile\" ego-av play_launch_args:=\"-c $PWD/demo/carla/play_launch.yaml\" $args"
+    exec just _carla-env "echo \"carla-ego: \$EGO_RMW_IMPLEMENTATION, domain \$EGO_ROS_DOMAIN_ID\"; echo \"carla-ego: args $args\"; exec just -f \"{{SCENSIM_DIR}}/justfile\" ego-av play_launch_args:=\"-c $PWD/demo/carla/play_launch.yaml\" $args"
 
 # takeover_demo beside the CARLA ego: gate, odd_monitor, HMI, hazard relay (blocks). C1
 carla-takeover *args="":
     just _l3-host 'exec bash demo/l3/container/bin/l3-takeover driver_button:=false {{args}}'
 
-# One SSv2 scenario against the zenoh ego (swb `just scenario`; junit in $OUTPUT_DIR, default /tmp). C1
+# One SSv2 scenario against the zenoh ego (scensim `just scenario-direct`; junit in $OUTPUT_DIR, default /tmp). C1
 carla-scenario xosc:
     #!/usr/bin/env bash
     x="$(realpath "{{xosc}}")"; out="${OUTPUT_DIR:-/tmp}"
-    exec just _carla-env "exec just -f \"{{CSB_DIR}}/justfile\" scenario \"$x\" output_directory:=\"$out\""
+    exec just _carla-env "exec just -f \"{{SCENSIM_DIR}}/justfile\" scenario-direct \"$x\" output_directory:=\"$out\""
 
 # The island's two always-on outputs (mrm_state NORMAL, emergency control_cmd) for a run with NO island (blocks). C1
 carla-standin:

@@ -1,11 +1,13 @@
 # demo/carla - the island demo on CARLA
 
 Design and plan: `docs/design/carla-island-demo.md` (units C1-C8). Recipes:
-`just/carla.just`. The CARLA side is scenario-world-bridge (CSB, renamed
-from carla-scenario-bridge; `NEWSLabNTU/scenario-world-bridge`, default
-checkout `../scenario-world-bridge` beside this repo, override with
-`CSB_DIR`) and its
-submodule autoware_carla_bridge (acb).
+`just/carla.just`. The CARLA side is **scensim v0.2.1**
+(`NEWSLabNTU/scensim`, formerly scenario-world-bridge and before that
+carla-scenario-bridge, CSB in the older notes below) and its submodule
+autoware_carla_bridge (acb): a source checkout at tag `v0.2.1`, default
+`../scensim` beside this repo, override with `SCENSIM_DIR` (`CSB_DIR`, the
+old name, is still read). `just carla-check` verifies it (section "scensim
+v0.2.1" below).
 
 | path | what | unit |
 |---|---|---|
@@ -39,21 +41,21 @@ The ego (Autoware 1.5.0 + acb_bridge + acb_agent, CSB's `just ego-av`, i.e.
   `ZENOH_RUNTIME="(net: (worker_threads: 8))"` and the patched librclcpp
   (traps below).
 
-What this sets on CSB (`csb:justfile` `ego-av`, `scenario`): two host
-settings in the environment, `EGO_ROS_DOMAIN_ID` and
-`EGO_RMW_IMPLEMENTATION` (`just scenario`'s readiness check reads both, so
-it finds the ego), and the rest as recipe arguments: `carla-server` passes
-run.sh `map:=Town01 render:=offscreen`, `carla-ego` passes ego-av
+What this sets on scensim (its justfile's `run`, `ego-av`,
+`scenario-direct`): two host settings in the environment,
+`EGO_ROS_DOMAIN_ID` and `EGO_RMW_IMPLEMENTATION` (the scenario's readiness
+check reads both, so it finds the ego), and the rest as recipe arguments:
+`carla-server` passes acb's run.sh `map:=Town01 render:=offscreen`,
+`carla-sim` passes `run` `ego_launch:=none`, `carla-ego` passes ego-av
 `overlay:=`, `container_mode:=observable`, `play_launch_args:="-c
 demo/carla/play_launch.yaml"` and the two launch arguments above, and
-`carla-scenario` passes `output_directory:=$OUTPUT_DIR`. CSB since 7696e57
-(the swb rename) refuses the old variables by name (`MAP_NAME`,
-`EGO_OVERLAY`, `EGO_LAUNCH_ARGS`, `EGO_PLAY_LAUNCH_ARGS`,
-`EGO_CONTAINER_MODE`, `LAUNCH_RVIZ`, `OUTPUT_DIR`, `CARLA_RENDER`).
-`just scenario` now brings up what is missing (its `scripts/carla_up.sh`)
-and reuses the stacks these recipes started; it keeps the ego only while
-the ego's `map_path:=` is the scenario's map, which ego-av's default
-(`$CARLA_MAPS/Town01`) is for the Town01 scenarios.
+`carla-scenario` passes `scenario-direct` `output_directory:=$OUTPUT_DIR`.
+scensim refuses the old variables by name (`MAP_NAME`, `EGO_OVERLAY`,
+`LAUNCH_RVIZ`, `OUTPUT_DIR`, `CARLA_RENDER`, ...). `scenario-direct` brings
+up what is missing (its `scripts/carla_up.sh`) and reuses the stacks these
+recipes started; it keeps the ego only while the ego's `map_path:=` is the
+scenario's map, which ego-av's default (`$CARLA_MAPS/Town01`) is for the
+Town01 scenarios.
 
 The scenario side (csb bridge, agent relay, SSv2) stays on Cyclone domain 9;
 it reaches the ego only through the agent relay (TCP 5560).
@@ -63,7 +65,8 @@ it reaches the ego only through the agent relay (TCP 5560).
 ```sh
 just l3-host-ws        # the overlay + takeover_demo -> build/l3-host-ws
 just carla-rclcpp      # patched librclcpp for the host's rclcpp version -> build/l3-host-rclcpp
-# CSB built (its `just build`), Town01 staged under $CSB_DIR/data/carla-autoware-bridge
+# scensim v0.2.1 checked out, built and its maps fetched (section "scensim v0.2.1")
+just carla-check       # the checkout is v0.2.1, built, Town01 staged
 ```
 
 ### Run (one terminal each, in order)
@@ -75,7 +78,7 @@ just carla-sim         # 3. csb bridge + agent relay (Cyclone domain 9, web 8084
 just carla-ego         # 4. the ego; wait for "Startup complete ... composable 125/125"
 just carla-takeover    # 5. availability_gate, odd_monitor, takeover_hmi, hazard_relay, graph_watcher
 just carla-standin     # 6. ONLY with no island attached (below)
-just carla-scenario $CSB_DIR/src/swb_examples/scenarios/basic/town01_ego_drive.xosc
+just carla-scenario $SCENSIM_DIR/src/scensim_examples/scenarios/basic/town01_ego_drive.xosc
                        # 7. one scenario; junit in $OUTPUT_DIR/scenario_test_runner/result.junit.xml
 just l3-nodes          # the domain-10 graph (no mrm_handler / mrm_*_stop_operator)
 ```
@@ -151,7 +154,7 @@ they win, e.g. `container_mode:=isolated`).
     ended at once with a SemanticError. The three scenarios use the catalog
     car (`CatalogReference vehicles/tesla_model3`, sim_vehicle_spec), with
     maxSpeed 7.0 assigned as before.
-24. **swb's stacks log under `$CSB_DIR/play_log`** (bridge/, ego/,
+24. **swb's stacks log under `$SCENSIM_DIR/play_log`** (bridge/, ego/,
     scenario/), not in the run directory; `csb.log` and `autoware.log`
     have only the play_launch console.
 
@@ -179,6 +182,63 @@ they win, e.g. `container_mode:=isolated`).
     a CARLA that exits or does not answer is stopped and started once more
     (`RB_CARLA_RESTARTS`, the SUMMARY adds `CARLA restarted 1x at start-up
     (<why>)`), then the run is REFUSED.
+
+### scensim v0.2.1
+
+The demo runs on scensim tag `v0.2.1` (`72939722`), recorded in
+`just/carla.just` as `SCENSIM_REF` / `SCENSIM_SHA` and checked by
+`just carla-check`. Set it up once, on a disk with room (the build is about
+17 GB with its maps; not /home on this host):
+
+```sh
+git clone https://github.com/NEWSLabNTU/scensim.git ../scensim   # or anywhere, with SCENSIM_DIR=<dir>
+git -C ../scensim checkout v0.2.1
+# the CARLA side only (no Isaac, no cuda_ndt), each with its own deps/
+git -C ../scensim submodule update --init --recursive \
+    src/scenario_simulator_v2 src/color_names src/scensim_carla_world \
+    src/scensim_world_protocol src/sim_vehicle_spec src/sim_vehicle_ecu \
+    src/autoware_carla_bridge src/autoware_sim_vehicle
+(cd ../scensim && just build)          # ~7 min here; Autoware 1.5.0 under /opt/autoware/1.5.0
+(cd ../scensim && SCENSIM_XODR_DIR=$CARLA_DIR/CarlaUE4/Content/Carla/Maps/OpenDrive just download-maps)   # 313 MB
+just carla-check
+```
+
+What changed for the demo's recipes (old CSB/swb recipe -> scensim v0.2.1):
+
+| demo recipe | before (swb c203016 / 279a7b5) | scensim v0.2.1 |
+|---|---|---|
+| `carla-server` | acb `third_party/carla/run.sh map:=Town01 render:=offscreen` | the same script, still in acb (scensim's `just carla-start` wraps it in a systemd user unit; run-board needs the foreground process group, so not used) |
+| `carla-sim` | `just run` (bridge + relay) | `just run ego_launch:=none vehicle_physics:=none` (`run` starts an ego of its own unless told not to) |
+| `carla-ego` | `just ego-av ...` | `just ego-av ...`, same arguments |
+| `carla-scenario` | `just scenario <xosc> output_directory:=` | `just scenario-direct <xosc> output_directory:=` (`just scenario` is the testbench workflow now and refuses `output_directory:=`); junit still at `$OUTPUT_DIR/scenario_test_runner/result.junit.xml` |
+
+Not on scensim's user workflow (the pip release, a testbench and
+`scensim run`), because v0.2.1's testbench cannot run this ego: an
+`autoware` or `launch` pilot runs on the stack's Cyclone DDS and the seat's
+domain (`autoware_env.bash` and `overlay_env.bash` restore
+`RMW_IMPLEMENTATION`, `CYCLONEDDS_URI`, `ROS_DOMAIN_ID` after the pilot's
+overlays), under play_launch's isolated containers with no way to pass
+`--container-mode observable` or `-c play_launch.yaml`, and a `kind: none`
+pilot (an ego started by hand) is refused for SSv2's `Autoware` controller
+(G34). So the demo uses scensim's developer recipes from a source checkout
+until scensim has those.
+
+Traps found moving to scensim v0.2.1 (2026-12-02):
+
+26. **The spec's physics overshoots.** v0.2.1 puts the spec car's physics on
+    every car by default (scensim 077 G55); the demo ran on CARLA's blueprint
+    physics before. With the spec's physics the ego went to 7.06 m/s while
+    Autoware commanded 4.17 m/s and -1.0 m/s^2 (stock `just ego-av` on
+    Cyclone too, not only the zenoh ego), and SSv2 ended act a's scenario
+    with `current velocity (which is 7.05868) is out of range (which is
+    [-7, 7])`. `carla-sim` passes `vehicle_physics:=none`: the ego cruises
+    at 4.15 m/s again and the stock ego passed the same scenario.
+27. **One scenario per ego stack.** `scenario-direct` refuses an ego that
+    already ran one: `this ego stack already ran a scenario (pid ...);
+    restart it` (scensim 077 G64). run-board starts its own ego per act;
+    by hand, restart `carla-ego` between scenarios. Restart
+    `carla-takeover` too: its gate keeps the last run's ODD exit, holds
+    autonomous unavailable, and the next scenario waits in PLANNING.
 
 ## C2: a driver's takeover in acb (`allow_manual`)
 
