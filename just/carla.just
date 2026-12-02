@@ -269,14 +269,15 @@ view *args="":
     #!/usr/bin/env bash
     set -e
     v="{{justfile_directory()}}/build/carla-view-venv"
-    if [ ! -x "$v/bin/python" ] || ! "$v/bin/python" -c 'import carla, pygame, numpy' 2>/dev/null; then
+    if [ ! -x "$v/bin/python" ] || ! "$v/bin/python" -c 'import carla, pygame, numpy, zmq' 2>/dev/null; then
         whl=$(ls "{{CARLA_DIR}}"/PythonAPI/carla/dist/carla-0.9.16-cp310-*.whl 2>/dev/null | head -1)
         [ -n "$whl" ] || { echo "carla::view: no CARLA 0.9.16 cp310 wheel under {{CARLA_DIR}}/PythonAPI/carla/dist" >&2; exit 1; }
-        python3 -c 'import pygame, numpy' 2>/dev/null || { echo "carla::view: needs python3-pygame and python3-numpy (apt)" >&2; exit 1; }
+        python3 -c 'import pygame, numpy, zmq' 2>/dev/null || { echo "carla::view: needs python3-pygame, python3-numpy and python3-zmq (apt)" >&2; exit 1; }
         uv venv -q --system-site-packages -p /usr/bin/python3.10 "$v"
         uv pip install -q -p "$v" "$whl"
     fi
-    exec env DISPLAY="${VIEW_DISPLAY:-:1}" "$v/bin/python" demo/carla/chase_view.py --port "${CARLA_PORT:-2000}" {{args}}
+    exec env DISPLAY="${VIEW_DISPLAY:-:1}" "$v/bin/python" demo/carla/chase_view.py --port "${CARLA_PORT:-2000}" \
+        --release-notify "tcp://127.0.0.1:$(( ${SSV2_PORT:-5555} + 1 ))" {{args}}
 
 # Read-only probe beside an act: the hero's pose and speed from CARLA every second, and
 # /clock gaps over 200 ms (zenoh, domain 10), as JSON lines with UTC wall stamps in
