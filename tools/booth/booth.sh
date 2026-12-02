@@ -211,7 +211,9 @@ down() {
   island_down
   stop orin router
   for p in 7447 7449; do on orin "$(port_up $p)" && say "WARNING: port $p still listening on the Orin"; done
-  on laptop "$(port_up 2000)" && say "WARNING: CARLA port 2000 still listening on the laptop"
+  for p in 2000 7447 5560 8082; do
+    on laptop "$(port_up $p)" && say "WARNING: port $p still listening on the laptop (a process outside the units; see its cgroup)"
+  done
   say "booth is down"
 }
 status() {
