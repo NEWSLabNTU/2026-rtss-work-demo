@@ -88,10 +88,11 @@ check_rust() { have rustup && have cargo; }
 run_rust() { curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y; }
 
 step tools "orin laptop" "uv and just in ~/.local/bin (pip --user / uv tool)"
-check_tools() { have uv && have just; }
+# just outside /snap: the recipes run under `env -i` with a PATH that has no /snap/bin.
+check_tools() { have uv && [ -x "$HOME/.local/bin/just" ]; }
 run_tools() {
   have uv || python3 -m pip install --user -q uv
-  have just || uv tool install rust-just
+  [ -x "$HOME/.local/bin/just" ] || uv tool install rust-just
 }
 
 step ros "orin laptop" "ROS 2 Humble base + colcon + rosdep (apt, packages.ros.org)"
@@ -268,16 +269,16 @@ step zephyr "orin" "Zephyr 4.4 workspace + SDK + hal_nxp in ~/.nros (island: jus
 check_zephyr() { [ -d "$HOME/.nros/workspaces/zephyr/4.4/modules/hal/nxp/.git" ] && [ -d "$HOME/.nros/workspaces/zephyr/4.4/zephyr" ]; }
 run_zephyr() { "$ISLAND/scripts/ienv.sh" 'just board-setup'; }
 
-step rclcpp-patch "orin" "patched librclcpp for the native ego (just carla-rclcpp)"
+step rclcpp-patch "orin" "patched librclcpp for the native ego (just carla::rclcpp)"
 check_rclcpp_patch() { [ -f "$REPO/build/l3-host-rclcpp/install/rclcpp/lib/librclcpp.so" ]; }
-run_rclcpp_patch() { (cd "$REPO" && just carla-rclcpp); }
+run_rclcpp_patch() { (cd "$REPO" && just carla::rclcpp); }
 
-step host-ws "orin" "demo overlay + takeover_demo (just l3-host-ws)"
+step host-ws "orin laptop" "demo overlay + takeover_demo (just l3::host-ws; _carla-env needs it on both)"
 check_host_ws() { [ -f "$REPO/build/l3-host-ws/install/setup.bash" ]; }
-run_host_ws() { (cd "$REPO" && just l3-host-ws); }
+run_host_ws() { (cd "$REPO" && just l3::host-ws); }
 
 step scensim "laptop" "scensim $SCENSIM_REF at ~/scensim: just setup, build, download-maps"
-check_scensim() { (cd "$REPO" && just carla-check >/dev/null 2>&1) || \
+check_scensim() { (cd "$REPO" && just carla::check >/dev/null 2>&1) || \
   { [ -f "$SCENSIM_DIR/install/scensim_launch/share/scensim_launch/launch/carla.launch.xml" ] && [ -f "$SCENSIM_DIR/data/carla-autoware-bridge/Town01/lanelet2_map.osm" ]; }; }
 run_scensim() {
   [ -d "$SCENSIM_DIR/.git" ] || git clone "$SCENSIM_REPO" "$SCENSIM_DIR"
@@ -289,7 +290,7 @@ run_scensim() {
   (cd "$SCENSIM_DIR" && just setup && just build && just download-maps)
 }
 
-# The Orin runs only the Autoware half of scensim's ego (just carla-ego-orin): the
+# The Orin runs only the Autoware half of scensim's ego (just carla::ego-orin): the
 # profile and vehicle packages, scensim's Autoware fix overlay, and a copy of the
 # laptop's Town01 map. acb_bridge and the CARLA crates have no arm64 build.
 SCENSIM_ORIN_PKGS=(autoware_sim_profile sim_vehicle_spec tesla_model3_launch tesla_model3_description tesla_model3_sensor_kit_launch tesla_model3_sensor_kit_description)
@@ -314,11 +315,22 @@ run_scensim_orin() {
   rsync -aL "user@$LAPTOP_IP:scensim/$SCENSIM_MAP/" "$SCENSIM_DIR/$SCENSIM_MAP/"
 }
 
+step autoware-data "orin" "~/autoware_data: Autoware 1.5.0's packaged models mirrored writable (TensorRT engines land there)"
+check_autoware_data() { [ -d "$HOME/autoware_data/lidar_centerpoint" ]; }
+run_autoware_data() { "$SCENSIM_DIR/install/autoware_sim_profile/lib/autoware_sim_profile/setup_autoware_data" "$AUTOWARE_PREFIX/data" "$HOME/autoware_data"; }
+
+step linger "orin laptop" "systemd user linger, so the booth's rtss-* units run without a desktop login"
+check_linger() { loginctl show-user "$USER" -p Linger 2>/dev/null | grep -qx 'Linger=yes'; }
+run_linger() { $SUDO loginctl enable-linger "$USER"; }
+
 step carla "laptop" "CARLA 0.9.16 unpacked at $CARLA_DIR"
 # The marker is written only after a full, verified unpack: a tar cut short
 # still leaves CarlaUE4.sh behind.
-check_carla() { [ -x "$CARLA_DIR/CarlaUE4.sh" ] && [ -f "$CARLA_DIR/.rtss-complete" ]; }
+# Plus the PythonAPI wheel for the system python3: scensim's carla_health.py imports
+# `carla`, and without it carla_up.sh takes CARLA for down.
+check_carla() { [ -x "$CARLA_DIR/CarlaUE4.sh" ] && [ -f "$CARLA_DIR/.rtss-complete" ] && python3 -c 'import carla' 2>/dev/null; }
 run_carla() {
+  [ -f "$CARLA_DIR/.rtss-complete" ] && { carla_wheel; return; }
   local dir="$HOME/.cache/rtss-setup" f=CARLA_0.9.16.tar.gz; mkdir -p "$dir"
   if [ "$(stat -c %s "$dir/$f" 2>/dev/null || echo 0)" != "$CARLA_SIZE" ]; then
     aria2c -x 10 -s 10 -k 1M -c --dir="$dir" --out="$f" "$CARLA_URL"
@@ -330,7 +342,9 @@ run_carla() {
   [ ! -e "$CARLA_DIR" ] || mv "$CARLA_DIR" "$CARLA_DIR.old.$(date +%s)"
   mv "$CARLA_DIR.part" "$CARLA_DIR"
   echo "$CARLA_SHA256  $f" > "$CARLA_DIR/.rtss-complete"
+  carla_wheel
 }
+carla_wheel() { python3 -c 'import carla' 2>/dev/null || python3 -m pip install --user -q "$CARLA_DIR"/PythonAPI/carla/dist/carla-0.9.16-cp310-cp310-manylinux_2_31_x86_64.whl; }
 
 # ---- driver -------------------------------------------------------------------
 fn() { echo "${1}_${2//-/_}"; }
