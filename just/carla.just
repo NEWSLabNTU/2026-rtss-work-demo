@@ -278,6 +278,19 @@ view *args="":
     fi
     exec env DISPLAY="${VIEW_DISPLAY:-:1}" "$v/bin/python" demo/carla/chase_view.py --port "${CARLA_PORT:-2000}" {{args}}
 
+# Read-only probe beside an act: the hero's pose and speed from CARLA every second, and
+# /clock gaps over 200 ms (zenoh, domain 10), as JSON lines with UTC wall stamps in
+# build/probe/<UTC time>.jsonl (blocks; Ctrl-C ends it). No spawn, no control.
+# Needs `import carla` in the system python3 (CARLA's cp310 wheel, pip --user). two-host
+carla-probe *args="":
+    #!/usr/bin/env bash
+    mkdir -p build/probe
+    out="$PWD/build/probe/$(date -u +%Y%m%dT%H%M%SZ).jsonl"
+    echo "carla-probe: $out"
+    exec just _carla-env "source /opt/ros/humble/setup.bash && \
+        export RMW_IMPLEMENTATION=\$EGO_RMW_IMPLEMENTATION ROS_DOMAIN_ID=\$EGO_ROS_DOMAIN_ID && \
+        exec python3 \"$PWD/demo/carla/hero_probe.py\" --out \"$out\" --port \"\$CARLA_PORT\" {{args}}"
+
 # ---- C8: the proof cast ---------------------------------------------------------
 # One act on the board (run-board.sh --sim carla, args as there: [options] a|b|encore
 # <run-id>), the dashboard demo/carla/cast_dashboard.py on CAST_DISPLAY (:3, a
