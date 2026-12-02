@@ -282,12 +282,12 @@ view *args="":
 # /clock gaps over 200 ms (zenoh, domain 10), as JSON lines with UTC wall stamps in
 # build/probe/<UTC time>.jsonl (blocks; Ctrl-C ends it). No spawn, no control.
 # Needs `import carla` in the system python3 (CARLA's cp310 wheel, pip --user). two-host
-carla-probe *args="":
+probe *args="":
     #!/usr/bin/env bash
     mkdir -p build/probe
     out="$PWD/build/probe/$(date -u +%Y%m%dT%H%M%SZ).jsonl"
-    echo "carla-probe: $out"
-    exec just _carla-env "source /opt/ros/humble/setup.bash && \
+    echo "carla::probe: $out"
+    exec just carla::_env "source /opt/ros/humble/setup.bash && \
         export RMW_IMPLEMENTATION=\$EGO_RMW_IMPLEMENTATION ROS_DOMAIN_ID=\$EGO_ROS_DOMAIN_ID && \
         exec python3 \"$PWD/demo/carla/hero_probe.py\" --out \"$out\" --port \"\$CARLA_PORT\" {{args}}"
 

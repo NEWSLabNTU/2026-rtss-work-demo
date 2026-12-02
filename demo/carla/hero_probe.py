@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only probe of the CARLA ego for a two-host act (`just carla-probe`).
+"""Read-only probe of the CARLA ego for a two-host act (`just carla::probe`).
 
 Writes JSON lines (one object per line, `wall` = UTC wall clock, ISO 8601) to --out:
 
