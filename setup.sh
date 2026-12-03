@@ -26,12 +26,28 @@ ISLAND="$REPO/third-party/safety-island"
 
 # ---- pins ---------------------------------------------------------------------
 ROS_DISTRO=humble
-AUTOWARE_PREFIX=/opt/autoware/1.5.0
-AUTOWARE_LOCALREPO_URL=https://github.com/NEWSLabNTU/autoware-localrepo/releases/download/1.5.0-2
-AUTOWARE_DEB_AMD64=autoware-localrepo-1-5-0_1.5.0-2ubuntu2204_all.deb
-AUTOWARE_SHA_AMD64=f8e2d1d2f43d7a7186b7fbcd391b473783d1ef9cd131a12bfea898255d450acb
-AUTOWARE_DEB_ARM64=autoware-localrepo-1-5-0_1.5.0-2jetpack62_all.deb
-AUTOWARE_SHA_ARM64=e3187ca5a7e175aaabd239b5056d7ec1fb6eba92f6c232f8be67ee9958a6a064
+# AUTOWARE_VERSION=2.1.0 ./setup.sh ...: the Autoware 2.1.0 port (just/common.just);
+# default 1.5.0, the booth's. Each release installs beside the other, /opt/autoware/<ver>.
+AUTOWARE_VERSION="${AUTOWARE_VERSION:-1.5.0}"
+AUTOWARE_PREFIX=/opt/autoware/$AUTOWARE_VERSION
+case "$AUTOWARE_VERSION" in
+  1.5.0)
+    AUTOWARE_LOCALREPO_URL=https://github.com/NEWSLabNTU/autoware-localrepo/releases/download/1.5.0-2
+    AUTOWARE_DEB_AMD64=autoware-localrepo-1-5-0_1.5.0-2ubuntu2204_all.deb
+    AUTOWARE_SHA_AMD64=f8e2d1d2f43d7a7186b7fbcd391b473783d1ef9cd131a12bfea898255d450acb
+    AUTOWARE_DEB_ARM64=autoware-localrepo-1-5-0_1.5.0-2jetpack62_all.deb
+    AUTOWARE_SHA_ARM64=e3187ca5a7e175aaabd239b5056d7ec1fb6eba92f6c232f8be67ee9958a6a064 ;;
+  2.1.0)
+    AUTOWARE_LOCALREPO_URL=https://github.com/NEWSLabNTU/autoware-localrepo/releases/download/2.1.0-humble-2
+    AUTOWARE_DEB_AMD64=autoware-localrepo-2-1-0_2.1.0-2ubuntu2204_all.deb
+    AUTOWARE_SHA_AMD64=d795d6385adbadb808d9a17f1a0952baed338f874d24a3eb08e17fd83811e8ba
+    AUTOWARE_DEB_ARM64=autoware-localrepo-2-1-0_2.1.0-2jetpack62_all.deb
+    AUTOWARE_SHA_ARM64=5843118688cebc18d61819db089e0844c4a3ff4a093140ae52b7a750fbe38630 ;;
+  *) echo "setup: AUTOWARE_VERSION is 1.5.0 or 2.1.0, not $AUTOWARE_VERSION" >&2; exit 1 ;;
+esac
+AUTOWARE_PKG=autoware-full-${AUTOWARE_VERSION//./-}
+# just l3::host-ws's overlay for this release (just/common.just L3_HOST_WS)
+HOST_WS_DIR=build/l3-host-ws; [ "$AUTOWARE_VERSION" = 1.5.0 ] || HOST_WS_DIR=build/l3-host-ws-$AUTOWARE_VERSION
 # rmw_zenoh_cpp + zenoh_cpp_vendor: 0.1.11 from ROS main, held. It bundles
 # zenohc 1.10.1, the same zenoh as nano-ros's zenoh-pico (protocol 0x09), and
 # carries the 0.1.10 wakeup fix (ros2/rmw_zenoh#1032). Build dates differ by arch.
@@ -109,7 +125,7 @@ run_ros() {
   rosdep update
 }
 
-step autoware "orin laptop" "Autoware 1.5.0 from the NEWSLabNTU localrepo deb (amd64 / JetPack 6.2)"
+step autoware "orin laptop" "Autoware $AUTOWARE_VERSION from the NEWSLabNTU localrepo deb (amd64 / JetPack 6.2)"
 check_autoware() { [ -f $AUTOWARE_PREFIX/setup.bash ]; }
 run_autoware() {
   local deb sha
@@ -126,7 +142,7 @@ run_autoware() {
     yes | $SUDO /usr/share/autoware/setup-prerequisites.sh --no-ros "$nv"
   fi
   $SUDO apt-get update -qq
-  apt_install autoware-full-1-5-0
+  apt_install $AUTOWARE_PKG
 }
 
 step rmw-zenoh "orin laptop" "rmw_zenoh_cpp + zenoh_cpp_vendor $RMW_ZENOH_VERSION, apt-mark hold"
@@ -302,8 +318,8 @@ check_rclcpp_patch() { [ -f "$REPO/build/l3-host-rclcpp/install/rclcpp/lib/librc
 run_rclcpp_patch() { (cd "$REPO" && just carla::rclcpp); }
 
 step host-ws "orin laptop" "demo overlay + takeover_demo (just l3::host-ws; _carla-env needs it on both)"
-check_host_ws() { [ -f "$REPO/build/l3-host-ws/install/setup.bash" ]; }
-run_host_ws() { (cd "$REPO" && just l3::host-ws); }
+check_host_ws() { [ -f "$REPO/$HOST_WS_DIR/install/setup.bash" ]; }
+run_host_ws() { (cd "$REPO" && AUTOWARE_VERSION=$AUTOWARE_VERSION just l3::host-ws); }
 
 step scensim "laptop" "scensim $SCENSIM_REF at ~/scensim: just setup, build, download-maps"
 check_scensim() { (cd "$REPO" && just carla::check >/dev/null 2>&1) || \
@@ -321,6 +337,9 @@ run_scensim() {
 # The Orin runs only the Autoware half of scensim's ego (just carla::ego-orin): the
 # profile and vehicle packages, scensim's Autoware fix overlay, and a copy of the
 # laptop's Town01 map. acb_bridge and the CARLA crates have no arm64 build.
+# Built over Autoware 1.5.0 whatever AUTOWARE_VERSION says: the profile packages are launch
+# files and scripts and serve 2.1.0 too (autoware_release:=2.1.0; carla::ego-orin then
+# sources only their local_setup.bash), and scensim's fix overlay exists for 1.5.0 only.
 SCENSIM_ORIN_PKGS=(autoware_sim_profile sim_vehicle_spec tesla_model3_launch tesla_model3_description tesla_model3_sensor_kit_launch tesla_model3_sensor_kit_description)
 SCENSIM_MAP="data/carla-autoware-bridge/Town01"
 step scensim-orin "orin" "scensim $SCENSIM_REF Autoware-profile packages + fix overlay + Town01 map (rsync from $LAPTOP_IP)"
@@ -335,7 +354,7 @@ run_scensim_orin() {
   git -C "$SCENSIM_DIR" -c advice.detachedHead=false checkout "$SCENSIM_REF"
   git -C "$SCENSIM_DIR" submodule update --init --recursive
   (cd "$SCENSIM_DIR" && env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.cargo/bin:$HOME/.local/bin bash -c \
-    "source /opt/ros/$ROS_DISTRO/setup.bash && source $AUTOWARE_PREFIX/setup.bash >/dev/null 2>&1 && \
+    "source /opt/ros/$ROS_DISTRO/setup.bash && source /opt/autoware/1.5.0/setup.bash >/dev/null 2>&1 && \
      CMAKE_POLICY_VERSION_MINIMUM=3.5 colcon build --base-paths src --symlink-install \
        --packages-select ${SCENSIM_ORIN_PKGS[*]} --cmake-args -DBUILD_TESTING=OFF")
   (cd "$SCENSIM_DIR" && just build-autoware-overlay)
@@ -345,7 +364,7 @@ run_scensim_orin() {
 
 step autoware-data "orin" "~/autoware_data: Autoware 1.5.0's packaged models mirrored writable (TensorRT engines land there)"
 check_autoware_data() { [ -d "$HOME/autoware_data/lidar_centerpoint" ]; }
-run_autoware_data() { "$SCENSIM_DIR/install/autoware_sim_profile/lib/autoware_sim_profile/setup_autoware_data" "$AUTOWARE_PREFIX/data" "$HOME/autoware_data"; }
+run_autoware_data() { "$SCENSIM_DIR/install/autoware_sim_profile/lib/autoware_sim_profile/setup_autoware_data" /opt/autoware/1.5.0/data "$HOME/autoware_data"; }
 
 step linger "orin laptop" "systemd user linger, so the booth's rtss-* units run without a desktop login"
 check_linger() { loginctl show-user "$USER" -p Linger 2>/dev/null | grep -qx 'Linger=yes'; }

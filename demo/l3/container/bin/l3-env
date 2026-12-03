@@ -16,9 +16,11 @@
 #     autoware-env.bash, which is NEVER sourced here.
 #   * the overlay last, so its tier4_system_launch (stock MRM off) and
 #     takeover_demo win.
+#   * AUTOWARE_PREFIX (default /opt/autoware/1.5.0; just/common.just sets it from
+#     AUTOWARE_VERSION) names the Autoware release; L3_WS must be built against it.
 set +u
 source /opt/ros/humble/setup.bash
-source /opt/autoware/1.5.0/setup.bash >/dev/null 2>&1
+source "${AUTOWARE_PREFIX:-/opt/autoware/1.5.0}/setup.bash" >/dev/null 2>&1
 L3_WS="${L3_WS:-/opt/demo_ws/install}"
 if [ -f "$L3_WS/setup.bash" ]; then
     source "$L3_WS/setup.bash"

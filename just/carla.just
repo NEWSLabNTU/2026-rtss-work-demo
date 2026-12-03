@@ -67,7 +67,8 @@ SCENSIM_SHA := "72939722844ac0811959bbbf85f360a119944427"
 # old name, is still read when SCENSIM_DIR is not set.
 SCENSIM_DIR := env("SCENSIM_DIR", env("CSB_DIR", parent_directory(justfile_directory()) / "scensim"))
 CARLA_DIR := env("CARLA_DIR", home_directory() + "/carla-0.9.16")
-CARLA_GRAPH := "share/tier4_system_launch/config/diagnostics/autoware-carla-l3.yaml"
+# The demo's diagnostic graph, per release (2.1.0's is rebased on the profile's 2.0.0 graph)
+CARLA_GRAPH := "share/tier4_system_launch/config/diagnostics/autoware-carla-l3" + (if AUTOWARE_VERSION == "1.5.0" { "" } else { "-" + AUTOWARE_VERSION }) + ".yaml"
 
 # Check the scensim checkout: at SCENSIM_REF, built, Town01's map there. C1
 check:
@@ -92,10 +93,13 @@ _env cmd:
     #!/usr/bin/env bash
     [ -f {{L3_HOST_WS}}/install/setup.bash ] || { echo "no host overlay -- run: just l3::host-ws"; exit 1; }
     [ -f "{{SCENSIM_DIR}}/justfile" ] || { echo "no scensim at {{SCENSIM_DIR}} (set SCENSIM_DIR; just carla::check)"; exit 1; }
+    # EGO_ROS_DOMAIN_ID and ZENOH_CONFIG_OVERRIDE pass through for a test ego beside the
+    # booth's (another domain, its own router); unset, domain 10 and the stock router.
     exec env -i HOME="$HOME" USER="$USER" TERM=dumb \
         PATH=/usr/local/bin:/usr/bin:/bin:$HOME/.cargo/bin:$HOME/.local/bin \
         CARLA_PORT="${CARLA_PORT:-2000}" \
-        EGO_ROS_DOMAIN_ID=10 EGO_RMW_IMPLEMENTATION=rmw_zenoh_cpp \
+        EGO_ROS_DOMAIN_ID="${EGO_ROS_DOMAIN_ID:-10}" EGO_RMW_IMPLEMENTATION=rmw_zenoh_cpp \
+        ${ZENOH_CONFIG_OVERRIDE:+"ZENOH_CONFIG_OVERRIDE=$ZENOH_CONFIG_OVERRIDE"} \
         SAI_ACT_TRIGGER="${SAI_ACT_TRIGGER:-true}" \
         ZENOH_RUNTIME="(net: (worker_threads: 8))" \
         bash -c '{{cmd}}'
@@ -125,8 +129,10 @@ sim:
 # copy of the laptop's (rsync -aL). /clock comes from acb on the laptop over zenoh.
 ego-orin *args="":
     #!/usr/bin/env bash
-    if ! (exec 3<>/dev/tcp/127.0.0.1/7447) 2>/dev/null; then
-        echo "carla::ego-orin: nothing listens on 127.0.0.1:7447 -- start the router first (just l3::router)" >&2; exit 1
+    # EGO_ROUTER_PORT: the local router the ego dials (a test ego's own; default 7447)
+    rp="${EGO_ROUTER_PORT:-7447}"
+    if ! (exec 3<>/dev/tcp/127.0.0.1/$rp) 2>/dev/null; then
+        echo "carla::ego-orin: nothing listens on 127.0.0.1:$rp -- start the router first (just l3::router)" >&2; exit 1
     fi
     s="{{SCENSIM_DIR}}"
     [ -f "$s/install/autoware_sim_profile/share/autoware_sim_profile/launch/autoware.launch.xml" ] \
@@ -137,15 +143,30 @@ ego-orin *args="":
     # carla_simulator.launch.xml's defaults for the profile's required arguments
     args="map_path:=$map vehicle_model:=tesla_model3 sensor_model:=tesla_model3_sensor_kit"
     args+=" use_sim_time:=true traffic_light_fusion_only:=true publish_ground_truth_objects:=false rviz:=false"
+    # The profile's release switch (1.5.0 or 2.1.0: its own components or upstream 2.x's).
+    # 2.1.0 ships no packaged models: its data_path is its own (AUTOWARE_DATA, default
+    # build/autoware_data-2.1.0), so no 2.1.0 TensorRT engine lands in 1.5.0's ~/autoware_data.
+    args+=" autoware_release:={{AUTOWARE_VERSION}}"
+    if [ "{{AUTOWARE_VERSION}}" != 1.5.0 ]; then
+        data="${AUTOWARE_DATA:-$PWD/build/autoware_data-{{AUTOWARE_VERSION}}}"; mkdir -p "$data"
+        args+=" data_path:=$data"
+    fi
     args+=" operation_mode_availability_topic:=/system/operation_mode/availability_raw"
     args+=" l3_diagnostic_graph_path:=$ws/{{CARLA_GRAPH}} ${CARLA_EGO_ARGS:-} {{args}}"
     log_dir="$PWD/build/carla-ego-orin/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$log_dir"
-    exec just carla::_env "source /opt/autoware/1.5.0/setup.bash >/dev/null 2>&1 && \
+    # EGO_WEB: play_launch's web UI address (EGO_WEB=off: none)
+    web="--web-addr ${EGO_WEB:-0.0.0.0:8082}"; [ "${EGO_WEB:-}" = off ] && web="--disable-web-ui"
+    # scensim's Autoware fix overlay is built for 1.5.0 only; on 2.1.0 its own source
+    # function declines it (stock 2.1.0 packages). scensim's install was built over 1.5.0,
+    # so its setup.bash would source /opt/autoware/1.5.0 again, ahead of 2.1.0: on another
+    # release only its local_setup.bash (its packages are launch files and scripts).
+    sc_setup="$s/install/setup.bash"; [ "{{AUTOWARE_VERSION}}" = 1.5.0 ] || sc_setup="$s/install/local_setup.bash"
+    exec just carla::_env "source {{AUTOWARE_PREFIX}}/setup.bash >/dev/null 2>&1 && \
         source \"$s/scripts/autoware_overlay.bash\" && scensim_autoware_overlay_source \"$s/third_party/autoware_overlay\" true && \
-        source \"$PWD/demo/carla/ego-overlay.bash\" && source \"$s/install/setup.bash\" && \
+        export EGO_L3_WS=\"$ws\" && source \"$PWD/demo/carla/ego-overlay.bash\" && source \"$sc_setup\" && \
         export RMW_IMPLEMENTATION=\$EGO_RMW_IMPLEMENTATION ROS_DOMAIN_ID=\$EGO_ROS_DOMAIN_ID && unset CYCLONEDDS_URI ROS_LOCALHOST_ONLY && \
-        echo \"carla::ego-orin: \$RMW_IMPLEMENTATION, domain \$ROS_DOMAIN_ID, args $args\" && \
-        exec play_launch launch --disable-diagnostics --web-addr 0.0.0.0:8082 \
+        echo \"carla::ego-orin: Autoware {{AUTOWARE_VERSION}}, \$RMW_IMPLEMENTATION, domain \$ROS_DOMAIN_ID, args $args\" && \
+        exec play_launch launch --disable-diagnostics $web \
             --container-mode observable --composable-respawn on-crash --log-dir \"$log_dir\" \
             -c \"$PWD/demo/carla/play_launch.yaml\" \
             autoware_sim_profile autoware.launch.xml $args"

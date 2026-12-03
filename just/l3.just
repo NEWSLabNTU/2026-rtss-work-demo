@@ -114,7 +114,7 @@ _host cmd:
     demo/fetch-map.sh >/dev/null
     exec env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.local/bin \
         DISPLAY="${DISPLAY:-}" XAUTHORITY="${XAUTHORITY:-}" ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-10}" \
-        L3_WS="$PWD/{{L3_HOST_WS}}/install" L3_MAP="$PWD/demo/map/sample-map-planning" \
+        AUTOWARE_PREFIX="{{AUTOWARE_PREFIX}}" L3_WS="$PWD/{{L3_HOST_WS}}/install" L3_MAP="$PWD/demo/map/sample-map-planning" \
         L3_LOG_DIR="$PWD/{{L3_HOST_WS}}/play_log" L3_GATE="${L3_GATE:-1}" \
         L3_CONTAINER_MODE="${L3_CONTAINER_MODE:-stock}" L3_RVIZ="${L3_RVIZ:-false}" \
         DRIVE_SECS="${DRIVE_SECS:-10}" OBSERVE_SECS="${OBSERVE_SECS:-15}" RESPOND_AFTER="${RESPOND_AFTER:-2}" \
@@ -130,9 +130,11 @@ container:
     echo "l3::container: {{L3_IMAGE}} in $(( $(date +%s) - start )) s, $(docker image inspect -f '{{{{.Size}}' {{L3_IMAGE}} | awk '{printf "%.2f GB", $1/1e9}')"
     docker image prune -f --filter label=org.newslab.sai.image=l3-autoware
 
-# Build the demo overlay + takeover_demo on the host (build/l3-host-ws). phase8-W3
+# Build the demo overlay + takeover_demo on the host against AUTOWARE_VERSION (default
+# 1.5.0: build/l3-host-ws; 2.1.0: build/l3-host-ws-2.1.0). The other release's control
+# shadow is skipped; tier4_system_launch installs its release's system.launch.xml. phase8-W3
 host-ws:
-    env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.local/bin bash -c 'source /opt/ros/humble/setup.bash && source /opt/autoware/1.5.0/setup.bash >/dev/null 2>&1 && colcon --log-base {{L3_HOST_WS}}/log build --base-paths demo/host_ws/src demo/l3/takeover_demo --build-base {{L3_HOST_WS}}/build --install-base {{L3_HOST_WS}}/install --merge-install'
+    env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.local/bin bash -c 'source /opt/ros/humble/setup.bash && source {{AUTOWARE_PREFIX}}/setup.bash >/dev/null 2>&1 && colcon --log-base {{L3_HOST_WS}}/log build --base-paths demo/host_ws/src demo/l3/takeover_demo --build-base {{L3_HOST_WS}}/build --install-base {{L3_HOST_WS}}/install --merge-install --packages-skip {{L3_HOST_WS_SKIP}} --cmake-args -DAUTOWARE_RELEASE={{AUTOWARE_VERSION}}'
 
 # The stock rmw_zenohd on 7447, the one router Autoware dials (blocks). phase8-W3
 router port="7447":
@@ -176,7 +178,7 @@ nodes where="host":
 # RViz on the host, over zenoh, with Autoware's config (blocks). The vehicle
 # parameters are what autoware.launch.xml sets globally; without them the
 # config fails to load ("Statically typed parameter 'wheel_radius'"). phase8-W3
-rviz config="/opt/autoware/1.5.0/share/autoware_launch/rviz/autoware.rviz":
+rviz config=(AUTOWARE_PREFIX / "share/autoware_launch/rviz/autoware.rviz"):
     just l3::_host 'source demo/l3/container/bin/l3-env; export QT_QPA_PLATFORMTHEME=qt5ct; exec rviz2 -d {{config}} --ros-args --params-file $(ros2 pkg prefix sample_vehicle_description)/share/sample_vehicle_description/config/vehicle_info.param.yaml'
 
 # The QEMU island (an existing image; default build-qemu) into a router on the

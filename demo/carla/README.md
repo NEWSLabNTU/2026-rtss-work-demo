@@ -257,6 +257,42 @@ Traps found moving to scensim v0.2.1 (2026-12-02):
     board before each scenario (`booth::scenario` does) so an earlier latch
     cannot carry over.
 
+### Autoware 2.1.0 on the Orin (branch aw-2.1, 2026-12-03)
+
+The Orin side runs on Autoware 1.5.0 (the booth's) or 2.1.0, chosen by
+`AUTOWARE_VERSION` (just/common.just; default 1.5.0). Both are installed under
+/opt/autoware; each has its own overlay. CARLA stays 0.9.16; the laptop side is
+unchanged.
+
+```
+AUTOWARE_VERSION=2.1.0 just l3::host-ws          # build/l3-host-ws-2.1.0
+AUTOWARE_VERSION=2.1.0 just carla::ego-orin      # autoware_release:=2.1.0, the 2.1.0 graph
+AUTOWARE_VERSION=2.1.0 just carla::takeover      # takeover_demo from that overlay
+```
+
+What 2.1.0 needs from the overlay (demo/host_ws/src):
+- `autoware_control_launch`: 2.x renamed tier4_control_launch; a 1.5.0
+  tier4_control_launch shadow no longer reaches vehicle_cmd_gate. This shadow carries
+  the same remap (emergency hazard input -> island_restamp's
+  `/system/emergency/hazard_lights_cmd_restamped`).
+- `tier4_system_launch/launch-2.1.0/system.launch.xml`, installed instead of
+  launch/ when built against 2.1.0: no service_log_checker (2.1.0 has no
+  autoware_component_interface_tools), the 2.1.0 aggregator arguments, and the
+  hazard_status_converter's two new parameters set to 1.5.0's behaviour.
+- `config/diagnostics/autoware-carla-l3-2.1.0.yaml`: the demo graph on the profile's
+  2.0.0 system.yaml, without /autoware/debug/tools, plus
+  /autoware/modes/autonomous/available (2.1.0's aggregator asks for it).
+
+Not carried on 2.1.0: scensim's Autoware fix overlay (1.5.0 only; its source
+function declines 2.1.0). Its four fixes are absent from 2.1.0 (blind_spot right
+turns, pose_instability_detector's empty twist range, NDT's step reversal,
+localization_util pop_old). 2.1.0 ships no packaged models; its `data_path` is
+build/autoware_data-2.1.0 (AUTOWARE_DATA), so no 2.1.0 TensorRT engine lands in
+1.5.0's ~/autoware_data. For a test ego beside the booth:
+`EGO_ROS_DOMAIN_ID=77 EGO_ROUTER_PORT=7457 EGO_WEB=off
+ZENOH_CONFIG_OVERRIDE='connect/endpoints=["tcp/127.0.0.1:7457"]'`, with a router of
+its own on 7457.
+
 ## C2: a driver's takeover in acb (`allow_manual`)
 
 acb (CSB's submodule, `9ec6343`) takes `allow_manual:=true` (default

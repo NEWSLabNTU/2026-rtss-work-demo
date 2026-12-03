@@ -9,8 +9,10 @@
 #     of demo/l3/README.md) first on LD_LIBRARY_PATH, as the L3 image diverts it
 #     over the packaged one. Missing, the ego still starts and the planner goes
 #     silent on the first route; so refuse instead.
+#   EGO_L3_WS (carla::ego-orin sets it: the overlay of AUTOWARE_VERSION's release) names
+#   the overlay's install dir; default build/l3-host-ws/install (1.5.0).
 _ego_overlay_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-source "$_ego_overlay_root/build/l3-host-ws/install/setup.bash"
+source "${EGO_L3_WS:-$_ego_overlay_root/build/l3-host-ws/install}/setup.bash"
 _ego_rclcpp="$_ego_overlay_root/build/l3-host-rclcpp/install/rclcpp/lib"
 if [ ! -f "$_ego_rclcpp/librclcpp.so" ]; then
     echo "ego-overlay: no patched rclcpp at $_ego_rclcpp -- run: just carla::rclcpp" >&2
