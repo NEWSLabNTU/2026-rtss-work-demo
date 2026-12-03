@@ -41,6 +41,7 @@ ACT_PORT="${BOOTH_ACT_PORT:-7470}"
 # Laptop-side settings passed to its units (unset: the defaults): LIDAR_CHANNELS (carla::acb),
 # CARLA_HOST and WORLD_BIND (CARLA as a service, scensim issue 261), LAPTOP_SCENSIM_DIR
 # (the laptop's SCENSIM_DIR, e.g. a scensim with world.bind; the Orin's stays as it is).
+# CARLA_VERSION (0.9.16 or 1.0: the laptop's CARLA server, scensim build and bridge profile).
 # Orin side: ORIN_SCENSIM_DIR (its SCENSIM_DIR, e.g. ~/scensim-main for CARLA 1.0's
 # vehicle model). Both: VEHICLE_MODEL (tesla_model3, or tesla_model3_carla_1_0 for 1.0).
 UNIT_PATH='$HOME/.local/bin:$HOME/.cargo/bin:/snap/bin:/usr/local/bin:/usr/bin:/bin'
@@ -74,7 +75,7 @@ start() {
       $( [ "$host" = orin ] && echo "-E AUTOWARE_VERSION=${AUTOWARE_VERSION:-1.5.0}" ) \
       $( [ "$host" = orin ] && [ -n "${ORIN_SCENSIM_DIR:-}" ] && echo "-E SCENSIM_DIR=$ORIN_SCENSIM_DIR" ) \
       $( [ -n "${VEHICLE_MODEL:-}" ] && echo "-E VEHICLE_MODEL=$VEHICLE_MODEL" ) \
-      $( [ "$host" = laptop ] && for v in LIDAR_CHANNELS CARLA_HOST WORLD_BIND; do \
+      $( [ "$host" = laptop ] && for v in LIDAR_CHANNELS CARLA_HOST WORLD_BIND CARLA_VERSION; do \
            [ -n "${!v:-}" ] && printf -- '-E %s=%s ' "$v" "${!v}"; done ) \
       $( [ "$host" = laptop ] && [ -n "${LAPTOP_SCENSIM_DIR:-}" ] && echo "-E SCENSIM_DIR=$LAPTOP_SCENSIM_DIR" ) \
       $( [ "$disp" != - ] && echo "-E DISPLAY=$disp" ) \
