@@ -51,22 +51,50 @@
 		<ScenarioObject name="parked0">
 			<!-- perception test: a parked car in the opposite lane (centre y -133.5, map
 			     boundaries -135.48/-131.48), clear of the ego's route, for CenterPoint -->
-			<CatalogReference catalogName="vehicles" entryName="tesla_model3" />
+			<CatalogReference catalogName="vehicles" entryName="tesla_model3">
+				<ParameterAssignments>
+					<ParameterAssignment parameterRef="maxSpeed" value="7.0" />
+					<ParameterAssignment parameterRef="maxAcceleration" value="15.0" />
+					<ParameterAssignment parameterRef="maxDeceleration" value="15.0" />
+					<ParameterAssignment parameterRef="maxSteering" value="0.5" />
+				</ParameterAssignments>
+			</CatalogReference>
 		</ScenarioObject>
 		<ScenarioObject name="parked1">
 			<!-- perception test: a parked car in the opposite lane (centre y -133.5, map
 			     boundaries -135.48/-131.48), clear of the ego's route, for CenterPoint -->
-			<CatalogReference catalogName="vehicles" entryName="tesla_model3" />
+			<CatalogReference catalogName="vehicles" entryName="tesla_model3">
+				<ParameterAssignments>
+					<ParameterAssignment parameterRef="maxSpeed" value="7.0" />
+					<ParameterAssignment parameterRef="maxAcceleration" value="15.0" />
+					<ParameterAssignment parameterRef="maxDeceleration" value="15.0" />
+					<ParameterAssignment parameterRef="maxSteering" value="0.5" />
+				</ParameterAssignments>
+			</CatalogReference>
 		</ScenarioObject>
 		<ScenarioObject name="parked2">
 			<!-- perception test: a parked car in the opposite lane (centre y -133.5, map
 			     boundaries -135.48/-131.48), clear of the ego's route, for CenterPoint -->
-			<CatalogReference catalogName="vehicles" entryName="tesla_model3" />
+			<CatalogReference catalogName="vehicles" entryName="tesla_model3">
+				<ParameterAssignments>
+					<ParameterAssignment parameterRef="maxSpeed" value="7.0" />
+					<ParameterAssignment parameterRef="maxAcceleration" value="15.0" />
+					<ParameterAssignment parameterRef="maxDeceleration" value="15.0" />
+					<ParameterAssignment parameterRef="maxSteering" value="0.5" />
+				</ParameterAssignments>
+			</CatalogReference>
 		</ScenarioObject>
 		<ScenarioObject name="parked3">
 			<!-- perception test: a parked car in the opposite lane (centre y -133.5, map
 			     boundaries -135.48/-131.48), clear of the ego's route, for CenterPoint -->
-			<CatalogReference catalogName="vehicles" entryName="tesla_model3" />
+			<CatalogReference catalogName="vehicles" entryName="tesla_model3">
+				<ParameterAssignments>
+					<ParameterAssignment parameterRef="maxSpeed" value="7.0" />
+					<ParameterAssignment parameterRef="maxAcceleration" value="15.0" />
+					<ParameterAssignment parameterRef="maxDeceleration" value="15.0" />
+					<ParameterAssignment parameterRef="maxSteering" value="0.5" />
+				</ParameterAssignments>
+			</CatalogReference>
 		</ScenarioObject>
 	</Entities>
 	<Storyboard>
