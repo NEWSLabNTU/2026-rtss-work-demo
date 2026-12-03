@@ -74,14 +74,8 @@ just booth autoware-down && just booth carla-down && just booth up
 
 ## A fresh machine
 
-```sh
-git clone https://github.com/NEWSLabNTU/2026-rtss-work-demo.git && cd 2026-rtss-work-demo
-./setup.sh            # what is missing on this host (role from the CPU: aarch64 = orin, x86_64 = laptop)
-./setup.sh --run      # install it (asks for sudo); log out and back in after the first run
-```
-
-The Orin also needs the laptop reachable (`ssh user@192.168.71.1` with a key) for the map copy
-and for `booth-*`. Flash the board once: `just booth island-flash`.
+docs/setup.md: prerequisites, then `./setup.sh laptop` on the laptop, `./setup.sh orin` on
+the Orin, and `./setup.sh <host> --check` to verify. Flash the board once: `just booth island-flash`.
 
 ## Platform: CARLA 1.0 + Autoware 2.1.0 (the default), and the fallback
 

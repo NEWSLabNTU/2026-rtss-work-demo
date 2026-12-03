@@ -1,25 +1,31 @@
 #!/usr/bin/env bash
-# RTSS@Work 2026 demo: install what one host needs.
+# RTSS@Work 2026 demo: take a clean host to a working booth host (docs/setup.md).
 #
-# Two hosts, one script. The role comes from the CPU (aarch64 = orin,
-# x86_64 = laptop) unless --role says otherwise:
+# Two hosts, one script; each step installs one thing, checks it first, and is
+# skipped when its check passes:
 #
-#   orin    Autoware 1.5.0 ego, rmw_zenohd :7447, the island gateway (serial),
-#           takeover nodes, the MR-CANHUBK344 (pyocd flash, ttyUSB0 link).
-#   laptop  CARLA 0.9.16, scensim scenario side (Cyclone domain 9), acb_bridge
-#           + acb_agent (rmw_zenoh domain 10 against the Orin's router); and beside
-#           them CARLA 1.0 + a scensim built for it (BOOTH_PROFILE=carla10).
+#   orin    AGX Orin, JetPack 6.2 (L4T R36, arm64): Autoware 2.1.0 + 1.5.0, rmw_zenohd
+#           :7447, the island gateway (serial), takeover nodes, RViz, the MR-CANHUBK344
+#           tooling (pyocd flash, ttyUSB0 link, Zephyr).
+#   laptop  Ubuntu 22.04 x86_64 + NVIDIA GPU: CARLA 1.0 + 0.9.16, scensim (scenario side,
+#           Cyclone domain 9), acb_bridge + acb_agent (rmw_zenoh domain 10 against the
+#           Orin's router), the chase view.
 #
-#   ./setup.sh                    status of every step for this host
-#   ./setup.sh --list             every step, its roles, what it does
-#   ./setup.sh --run              run every missing step for this host
-#   ./setup.sh --run rmw-zenoh chrony     run only these (missing ones)
-#   ./setup.sh --force nros-cli   run named steps even if their check passes
-#   ./setup.sh --role laptop ...  override the role
+#   ./setup.sh laptop             install every missing step (run on the laptop FIRST)
+#   ./setup.sh orin               install every missing step (then on the Orin)
+#   ./setup.sh orin --check       report only: each step ok/missing + link/ssh/display/board
+#                                 (exit 0 = all set, 1 = something missing)
+#   ./setup.sh orin --list        the steps for that host, in order
+#   ./setup.sh orin rust ros      run only these steps (when missing)
+#   ./setup.sh orin --force host-ws    run named steps even if their check passes
 #
-# Every step is idempotent: a step whose check passes is skipped. sudo is asked
-# for when a step needs it. nano-ros and scensim are NOT vendored: they are
-# cloned to ~/nano-ros and ~/scensim (fixes go to PRs there).
+# The host argument must match the CPU (aarch64 = orin, x86_64 = laptop); without it
+# the CPU decides. Older forms still work: ./setup.sh (= --check), --run, --role.
+# sudo is asked for when a step needs it. A step that only applies after a reboot
+# (groups, rtprio, desktop, orin-power) says so; reboot once after the first full run.
+# AUTOWARE_VERSION=1.5.0|2.1.0 narrows the Autoware steps to one release (default both).
+# nano-ros and scensim are NOT vendored: they are cloned to ~/nano-ros, ~/scensim and
+# ~/scensim-carla10 (fixes go to PRs there).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
@@ -27,28 +33,34 @@ ISLAND="$REPO/third-party/safety-island"
 
 # ---- pins ---------------------------------------------------------------------
 ROS_DISTRO=humble
-# AUTOWARE_VERSION=2.1.0 ./setup.sh ...: the Autoware 2.1.0 port (just/common.just);
-# default 1.5.0, the booth's. Each release installs beside the other, /opt/autoware/<ver>.
-AUTOWARE_VERSION="${AUTOWARE_VERSION:-2.1.0}"
-AUTOWARE_PREFIX=/opt/autoware/$AUTOWARE_VERSION
-case "$AUTOWARE_VERSION" in
-  1.5.0)
-    AUTOWARE_LOCALREPO_URL=https://github.com/NEWSLabNTU/autoware-localrepo/releases/download/1.5.0-2
-    AUTOWARE_DEB_AMD64=autoware-localrepo-1-5-0_1.5.0-2ubuntu2204_all.deb
-    AUTOWARE_SHA_AMD64=f8e2d1d2f43d7a7186b7fbcd391b473783d1ef9cd131a12bfea898255d450acb
-    AUTOWARE_DEB_ARM64=autoware-localrepo-1-5-0_1.5.0-2jetpack62_all.deb
-    AUTOWARE_SHA_ARM64=e3187ca5a7e175aaabd239b5056d7ec1fb6eba92f6c232f8be67ee9958a6a064 ;;
-  2.1.0)
-    AUTOWARE_LOCALREPO_URL=https://github.com/NEWSLabNTU/autoware-localrepo/releases/download/2.1.0-humble-2
-    AUTOWARE_DEB_AMD64=autoware-localrepo-2-1-0_2.1.0-2ubuntu2204_all.deb
-    AUTOWARE_SHA_AMD64=d795d6385adbadb808d9a17f1a0952baed338f874d24a3eb08e17fd83811e8ba
-    AUTOWARE_DEB_ARM64=autoware-localrepo-2-1-0_2.1.0-2jetpack62_all.deb
-    AUTOWARE_SHA_ARM64=5843118688cebc18d61819db089e0844c4a3ff4a093140ae52b7a750fbe38630 ;;
-  *) echo "setup: AUTOWARE_VERSION is 1.5.0 or 2.1.0, not $AUTOWARE_VERSION" >&2; exit 1 ;;
-esac
-AUTOWARE_PKG=autoware-full-${AUTOWARE_VERSION//./-}
-# just l3 host-ws's overlay for this release (just/common.just L3_HOST_WS)
-HOST_WS_DIR=build/l3-host-ws; [ "$AUTOWARE_VERSION" = 1.5.0 ] || HOST_WS_DIR=build/l3-host-ws-$AUTOWARE_VERSION
+# Autoware: both releases, side by side in /opt/autoware/<ver> (2.1.0 the platform, 1.5.0
+# the fallback, BOOTH_PROFILE=legacy; 1.5.0 also serves its packaged models, RViz theme and
+# the scensim builds on both hosts). AUTOWARE_VERSION=<ver> narrows the per-release steps
+# (autoware, host-ws, autoware-engines) to one.
+AUTOWARE_VERSIONS="${AUTOWARE_VERSION:-1.5.0 2.1.0}"
+# aw_pins <ver>: the localrepo deb and the package of one release.
+aw_pins() {
+  case "$1" in
+    1.5.0)
+      AUTOWARE_LOCALREPO_URL=https://github.com/NEWSLabNTU/autoware-localrepo/releases/download/1.5.0-2
+      AUTOWARE_DEB_AMD64=autoware-localrepo-1-5-0_1.5.0-2ubuntu2204_all.deb
+      AUTOWARE_SHA_AMD64=f8e2d1d2f43d7a7186b7fbcd391b473783d1ef9cd131a12bfea898255d450acb
+      AUTOWARE_DEB_ARM64=autoware-localrepo-1-5-0_1.5.0-2jetpack62_all.deb
+      AUTOWARE_SHA_ARM64=e3187ca5a7e175aaabd239b5056d7ec1fb6eba92f6c232f8be67ee9958a6a064 ;;
+    2.1.0)
+      AUTOWARE_LOCALREPO_URL=https://github.com/NEWSLabNTU/autoware-localrepo/releases/download/2.1.0-humble-2
+      AUTOWARE_DEB_AMD64=autoware-localrepo-2-1-0_2.1.0-2ubuntu2204_all.deb
+      AUTOWARE_SHA_AMD64=d795d6385adbadb808d9a17f1a0952baed338f874d24a3eb08e17fd83811e8ba
+      AUTOWARE_DEB_ARM64=autoware-localrepo-2-1-0_2.1.0-2jetpack62_all.deb
+      AUTOWARE_SHA_ARM64=5843118688cebc18d61819db089e0844c4a3ff4a093140ae52b7a750fbe38630 ;;
+    *) echo "setup: AUTOWARE_VERSION is 1.5.0 or 2.1.0, not $1" >&2; exit 1 ;;
+  esac
+  AUTOWARE_PREFIX=/opt/autoware/$1
+  AUTOWARE_PKG=autoware-full-${1//./-}
+}
+for v in $AUTOWARE_VERSIONS; do aw_pins "$v"; done
+# just l3 host-ws's overlay for a release (just/common.just L3_HOST_WS)
+host_ws_dir() { if [ "$1" = 1.5.0 ]; then echo build/l3-host-ws; else echo "build/l3-host-ws-$1"; fi; }
 # rmw_zenoh_cpp + zenoh_cpp_vendor: 0.1.11 from ROS main, held. It bundles
 # zenohc 1.10.1, the same zenoh as nano-ros's zenoh-pico (protocol 0x09), and
 # carries the 0.1.10 wakeup fix (ros2/rmw_zenoh#1032). Build dates differ by arch.
@@ -79,10 +91,16 @@ SCENSIM10_REF="${SCENSIM10_REF:-3294cddc}"
 # main needs colcon-cargo-ros2 >= 0.5.5 (its issue 187), v0.2.1's tree builds with the 0.5.4 in
 # ~/.local: 0.5.5 goes to a user base of its own, used only for this tree's builds.
 SCENSIM10_PYBASE="$HOME/.local-scensim-carla10"
-# The direct Ethernet link between the two hosts.
+# The direct Ethernet link between the two hosts: a NetworkManager connection "rtss",
+# static, no gateway. The Orin's port is eno1; the laptop's is its one wired NIC
+# (LINK_IFACE overrides either).
 LAPTOP_IP=192.168.71.1
 ORIN_IP=192.168.71.2
 LINK_NET=192.168.71.0/24
+LINK_CON=rtss
+# How the Orin reaches the laptop (booth.sh: BOOTH_LAPTOP, the same default).
+LAPTOP_SSH="${BOOTH_LAPTOP:-user@$LAPTOP_IP}"
+LAPTOP_REPO="${BOOTH_LAPTOP_REPO:-2026-rtss-work-demo}"   # relative to the laptop's home
 
 # ---- helpers ------------------------------------------------------------------
 c_ok=$'\e[32m'; c_no=$'\e[33m'; c_err=$'\e[31m'; c_off=$'\e[0m'
@@ -112,10 +130,104 @@ apt_version() { apt-cache madison "$1" 2>/dev/null | awk -v p="$2-" 'index($3, p
 STEPS=()
 step() { STEPS+=("$1"); eval "roles_${1//-/_}='$2'"; eval "desc_${1//-/_}=\"\$3\""; }
 
-step apt-base "orin laptop" "apt: git curl aria2 python3-venv/pip/serial/yaml parallel chrony build tools"
+# Steps that only apply after a reboot or a new login add themselves here when they run;
+# the driver then accepts their check failing until then.
+REBOOT_PENDING=()
+
+step link "orin laptop" "the direct Ethernet link: NM connection '$LINK_CON', static ($LAPTOP_IP laptop / $ORIN_IP Orin), no gateway"
+link_ip() { if [ "$ROLE" = laptop ]; then echo "$LAPTOP_IP"; else echo "$ORIN_IP"; fi; }
+link_iface() {
+  [ -z "${LINK_IFACE:-}" ] || { echo "$LINK_IFACE"; return; }
+  [ "$ROLE" = orin ] && { echo eno1; return; }
+  local ifs; ifs=$(nmcli -t -f DEVICE,TYPE device 2>/dev/null | awk -F: '$2 == "ethernet" {print $1}')
+  [ "$(echo "$ifs" | grep -c .)" = 1 ] || die "link: wired NICs '${ifs//$'\n'/ }': pick one with LINK_IFACE=<dev>"
+  echo "$ifs"
+}
+check_link() {
+  [ "$(nmcli -g ipv4.method con show "$LINK_CON" 2>/dev/null)" = manual ] &&
+  [ "$(nmcli -g ipv4.addresses con show "$LINK_CON" 2>/dev/null)" = "$(link_ip)/24" ]
+}
+run_link() {
+  have nmcli || die "link: no nmcli (NetworkManager); give $(link_ip)/24 to the link port by hand"
+  local ifc; ifc=$(link_iface)
+  if nmcli -g connection.id con show "$LINK_CON" >/dev/null 2>&1; then
+    $SUDO nmcli con modify "$LINK_CON" connection.interface-name "$ifc" ipv4.method manual ipv4.addresses "$(link_ip)/24" \
+      ipv4.gateway "" ipv4.never-default yes connection.autoconnect yes
+  else
+    $SUDO nmcli con add type ethernet con-name "$LINK_CON" ifname "$ifc" ipv4.method manual ipv4.addresses "$(link_ip)/24" \
+      ipv4.never-default yes ipv6.method ignore connection.autoconnect yes
+  fi
+  $SUDO nmcli con up "$LINK_CON" >/dev/null 2>&1 || say "  $ifc: no carrier yet; '$LINK_CON' comes up when the cable is in"
+}
+
+# The laptop's extras: the chase view's python modules (just carla view uses apt's, the
+# system python3.10) and sshd (the Orin drives the laptop over ssh).
+step apt-base "orin laptop" "apt: git curl aria2 python3-venv/pip/serial/yaml parallel chrony build tools; laptop: + pygame/numpy/zmq, openssh-server"
 APT_BASE=(git curl aria2 jq rsync iperf3 python3-venv python3-pip python3-serial python3-yaml parallel chrony build-essential cmake libclang-dev libstdc++-12-dev)
-check_apt_base() { for p in "${APT_BASE[@]}"; do pkg_ok "$p" || return 1; done; }
-run_apt_base() { $SUDO apt-get update -qq; apt_install "${APT_BASE[@]}"; }
+APT_LAPTOP=(python3-pygame python3-numpy python3-zmq openssh-server)
+apt_base_pkgs() { echo "${APT_BASE[@]}"; [ "$ROLE" != laptop ] || echo "${APT_LAPTOP[@]}"; }
+check_apt_base() {
+  for p in $(apt_base_pkgs); do pkg_ok "$p" || return 1; done
+  [ "$ROLE" != laptop ] || systemctl is-enabled --quiet ssh
+}
+run_apt_base() {
+  $SUDO apt-get update -qq; apt_install $(apt_base_pkgs)
+  [ "$ROLE" != laptop ] || $SUDO systemctl enable --now ssh
+}
+
+# JetPack's CUDA + TensorRT: Autoware's GPU nodes, and the prebuilt engines (autoware-engines)
+# load only on the TensorRT they were built with (10.3.0.30, JetPack 6.2's).
+TRT_VERSION=10.3.0.30
+step jetpack "orin" "JetPack 6.2 runtime: L4T R36, CUDA 12.6, TensorRT $TRT_VERSION (apt nvidia-jetpack)"
+check_jetpack() {
+  grep -q '^# R36 ' /etc/nv_tegra_release 2>/dev/null && [ -x /usr/local/cuda/bin/nvcc ] &&
+  dpkg-query -W -f '${Version}' libnvinfer10 2>/dev/null | grep -q "^$TRT_VERSION-"
+}
+run_jetpack() {
+  grep -q '^# R36 ' /etc/nv_tegra_release 2>/dev/null || die "jetpack: not L4T R36 ($(head -1 /etc/nv_tegra_release 2>/dev/null)): flash JetPack 6.2 (SDK Manager)"
+  $SUDO apt-get update -qq; apt_install nvidia-jetpack
+  dpkg-query -W -f '${Version}' libnvinfer10 2>/dev/null | grep -q "^$TRT_VERSION-" ||
+    die "jetpack: TensorRT $(dpkg-query -W -f '${Version}' libnvinfer10 2>/dev/null), not $TRT_VERSION: the release engines will not load (tools/models/build-engines.sh builds this host's own)"
+}
+
+# MAXN: the power mode the booth's timings were measured in.
+step orin-power "orin" "nvpmodel MAXN (mode 0; may apply only after a reboot)"
+check_orin_power() { nvpmodel -q 2>/dev/null | grep -q 'NV Power Mode: MAXN'; }
+run_orin_power() {
+  # nvpmodel asks to reboot when the mode needs one: answer no, reboot later
+  echo no | $SUDO nvpmodel -m 0 || true
+  check_orin_power || { REBOOT_PENDING+=(orin-power); say "  MAXN applies after a reboot"; }
+}
+
+# RViz (Orin) and the chase view (laptop) run on display :1 = the desktop user's Xorg
+# session under GDM (the greeter holds :0); a Wayland session has no :1 they can open.
+step desktop "orin laptop" "GDM on Xorg (WaylandEnable=false): the desktop session is X display :1 (RViz / chase view)"
+GDM_CONF=/etc/gdm3/custom.conf
+check_desktop() { [ ! -f $GDM_CONF ] || grep -qE '^[[:space:]]*WaylandEnable[[:space:]]*=[[:space:]]*false' $GDM_CONF; }
+run_desktop() {
+  if grep -qE '^[#[:space:]]*WaylandEnable[[:space:]]*=' $GDM_CONF; then
+    $SUDO sed -i -E 's/^[#[:space:]]*WaylandEnable[[:space:]]*=.*/WaylandEnable=false/' $GDM_CONF
+  else
+    $SUDO sed -i '/^\[daemon\]/a WaylandEnable=false' $GDM_CONF
+  fi
+  say "  applies at the next login (reboot); then log in on the desktop: that session is :1"
+}
+
+# CARLA (0.9.16: Vulkan; 1.0: UE 5, Vulkan) renders offscreen on the NVIDIA card. The driver
+# itself is the operator's choice (docs/setup.md): this step installs the Vulkan loader and
+# checks the driver's ICD.
+step nvidia "laptop" "NVIDIA driver loaded (nvidia-smi) + Vulkan loader and NVIDIA ICD (CARLA)"
+check_nvidia() {
+  nvidia-smi -L >/dev/null 2>&1 && pkg_ok libvulkan1 && pkg_ok vulkan-tools &&
+  nvidia_icd
+}
+nvidia_icd() { [ -f /usr/share/vulkan/icd.d/nvidia_icd.json ] || [ -f /etc/vulkan/icd.d/nvidia_icd.json ]; }
+run_nvidia() {
+  pkg_ok libvulkan1 && pkg_ok vulkan-tools || { $SUDO apt-get update -qq; apt_install libvulkan1 vulkan-tools; }
+  nvidia-smi -L >/dev/null 2>&1 || die "nvidia: no NVIDIA driver loaded: install one (sudo ubuntu-drivers install, or apt install nvidia-driver-<ver>; booth tested on 595), reboot, run again"
+  nvidia_icd ||
+    die "nvidia: no NVIDIA Vulkan ICD: install libnvidia-gl-<driver ver> (it comes with nvidia-driver-<ver>)"
+}
 
 step rust "orin laptop" "rustup + stable cargo (nros CLI, scensim)"
 check_rust() { have rustup && have cargo; }
@@ -127,6 +239,35 @@ check_tools() { have uv && [ -x "$HOME/.local/bin/just" ]; }
 run_tools() {
   have uv || python3 -m pip install --user -q uv
   [ -x "$HOME/.local/bin/just" ] || uv tool install rust-just
+}
+
+# GitHub CLI from GitHub's apt repo (jammy's gh 2.4 has no `release download --clobber`),
+# logged in: the engine releases (autoware-engines) belong to this repo, which is private.
+step gh "orin" "GitHub CLI (cli.github.com apt repo), logged in (gh auth login): the engine releases"
+gh_new() { have gh && gh release download --help 2>&1 | grep -q -- --clobber; }
+check_gh() { gh_new && gh auth status >/dev/null 2>&1; }
+run_gh() {
+  if ! gh_new; then
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | $SUDO dd of=/usr/share/keyrings/githubcli-archive-keyring.gpg status=none
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+      | $SUDO tee /etc/apt/sources.list.d/github-cli.list >/dev/null
+    $SUDO apt-get update -qq; apt_install gh
+  fi
+  gh auth status >/dev/null 2>&1 && return
+  [ -t 0 ] || die "gh: not logged in: run gh auth login (an account with read access to $ENGINES_REPO)"
+  gh auth login -h github.com -p https
+}
+
+# The Orin drives the laptop over ssh without a password (booth.sh; scensim-orin's map copy).
+# The key is made here; putting it on the laptop is the operator's (ssh-copy-id, once).
+step ssh-laptop "orin" "passwordless ssh to the laptop ($LAPTOP_SSH): a key here, ssh-copy-id by hand"
+check_ssh_laptop() { ssh -o BatchMode=yes -o ConnectTimeout=5 "$LAPTOP_SSH" true 2>/dev/null; }
+run_ssh_laptop() {
+  [ -f "$HOME/.ssh/id_ed25519" ] || [ -f "$HOME/.ssh/id_rsa" ] || ssh-keygen -q -t ed25519 -N '' -f "$HOME/.ssh/id_ed25519"
+  check_ssh_laptop && return
+  die "ssh-laptop: the laptop does not take this key yet. Run once (asks the laptop password, accepts its host key):
+    ssh-copy-id $LAPTOP_SSH
+then ./setup.sh orin again"
 }
 
 step ros "orin laptop" "ROS 2 Humble base + colcon + rosdep (apt, packages.ros.org)"
@@ -143,9 +284,16 @@ run_ros() {
   rosdep update
 }
 
-step autoware "orin laptop" "Autoware $AUTOWARE_VERSION from the NEWSLabNTU localrepo deb (amd64 / JetPack 6.2)"
-check_autoware() { [ -f $AUTOWARE_PREFIX/setup.bash ]; }
+step autoware "orin laptop" "Autoware $AUTOWARE_VERSIONS side by side in /opt/autoware/<ver>, from the NEWSLabNTU localrepo debs (amd64 / JetPack 6.2)"
+check_autoware() { local v; for v in $AUTOWARE_VERSIONS; do [ -f /opt/autoware/$v/setup.bash ] || return 1; done; }
 run_autoware() {
+  local v
+  for v in $AUTOWARE_VERSIONS; do
+    [ -f /opt/autoware/$v/setup.bash ] && continue
+    aw_pins "$v"; say "  Autoware $v"; autoware_one
+  done
+}
+autoware_one() {
   local deb sha
   if [ "$arch" = aarch64 ]; then deb=$AUTOWARE_DEB_ARM64; sha=$AUTOWARE_SHA_ARM64; else deb=$AUTOWARE_DEB_AMD64; sha=$AUTOWARE_SHA_AMD64; fi
   local dir="$HOME/.cache/rtss-setup"; mkdir -p "$dir"
@@ -156,7 +304,8 @@ run_autoware() {
   apt_install "$dir/$deb"
   if [ -f /usr/share/autoware/setup-prerequisites.sh ]; then
     local nv=--no-nvidia
-    { have nvcc && ls /usr/lib/*-linux-gnu/libnvinfer.so* >/dev/null 2>&1; } || nv=--all-nvidia
+    # JetPack's nvcc is in /usr/local/cuda/bin, not on PATH
+    { { have nvcc || [ -x /usr/local/cuda/bin/nvcc ]; } && ls /usr/lib/*-linux-gnu/libnvinfer.so* >/dev/null 2>&1; } || nv=--all-nvidia
     yes | $SUDO /usr/share/autoware/setup-prerequisites.sh --no-ros "$nv"
   fi
   $SUDO apt-get update -qq
@@ -367,9 +516,15 @@ step rclcpp-patch "orin" "patched librclcpp for the native ego (just carla rclcp
 check_rclcpp_patch() { [ -f "$REPO/build/l3-host-rclcpp/install/rclcpp/lib/librclcpp.so" ]; }
 run_rclcpp_patch() { (cd "$REPO" && just carla rclcpp); }
 
-step host-ws "orin laptop" "demo overlay + takeover_demo (just l3 host-ws; _carla-env needs it on both)"
-check_host_ws() { [ -f "$REPO/$HOST_WS_DIR/install/setup.bash" ]; }
-run_host_ws() { (cd "$REPO" && AUTOWARE_VERSION=$AUTOWARE_VERSION just l3 host-ws); }
+step host-ws "orin laptop" "demo overlay + takeover_demo per Autoware release (just l3 host-ws; _carla-env needs it on both)"
+check_host_ws() { local v; for v in $AUTOWARE_VERSIONS; do [ -f "$REPO/$(host_ws_dir $v)/install/setup.bash" ] || return 1; done; }
+run_host_ws() {
+  local v
+  for v in $AUTOWARE_VERSIONS; do
+    [ -f "$REPO/$(host_ws_dir $v)/install/setup.bash" ] && continue
+    (cd "$REPO" && AUTOWARE_VERSION=$v just l3 host-ws)
+  done
+}
 
 step scensim "laptop" "scensim $SCENSIM_REF at ~/scensim: just setup, build, download-maps"
 check_scensim() { (cd "$REPO" && CARLA_VERSION=0.9.16 just carla check >/dev/null 2>&1) || \
@@ -412,14 +567,15 @@ run_scensim_orin() {
        --cmake-args -DBUILD_TESTING=OFF")
   (cd "$SCENSIM_DIR" && just build-autoware-overlay)
   mkdir -p "$SCENSIM_DIR/$SCENSIM_MAP"
-  rsync -aL "user@$LAPTOP_IP:scensim/$SCENSIM_MAP/" "$SCENSIM_DIR/$SCENSIM_MAP/"
+  rsync -aL "$LAPTOP_SSH:scensim/$SCENSIM_MAP/" "$SCENSIM_DIR/$SCENSIM_MAP/" ||
+    die "scensim-orin: no Town01 map from $LAPTOP_SSH:scensim/$SCENSIM_MAP (run ./setup.sh laptop there first)"
 }
 
 # The CARLA 1.0 + Autoware 2.1.0 demo (booth.sh BOOTH_PROFILE=carla10) needs scensim after
 # v0.2.1 on the Orin too: CARLA 1.0's vehicle model (tesla_model3_carla_1_0) and the profile,
 # in ~/scensim-main beside the booth's ~/scensim. Same build as scensim-orin, another dir/ref.
 SCENSIM_MAIN_DIR="$HOME/scensim-carla10" SCENSIM_MAIN_REF="${SCENSIM_MAIN_REF:-3294cddc}"
-step scensim-main "orin" "scensim $SCENSIM_MAIN_REF in ~/scensim-main (CARLA 1.0's vehicle model; BOOTH_PROFILE=carla10)"
+step scensim-main "orin" "scensim $SCENSIM_MAIN_REF in ~/scensim-carla10 (CARLA 1.0's vehicle model; the default profile)"
 check_scensim_main() {
   [ -f "$SCENSIM_MAIN_DIR/install/tesla_model3_carla_1_0_description/share/tesla_model3_carla_1_0_description/config/vehicle_info.param.yaml" ] &&
   SCENSIM_DIR="$SCENSIM_MAIN_DIR" check_scensim_orin
@@ -436,14 +592,18 @@ run_autoware_data() { "$SCENSIM_DIR/install/autoware_sim_profile/lib/autoware_si
 # where each asset goes under data_path (column 5) and its sha256 (column 6). The models
 # themselves come from the release's autoware-download-models.
 ENGINES_REPO=NEWSLabNTU/2026-rtss-work-demo
-ENGINES_TAG="engines-orin-jp62-aw$AUTOWARE_VERSION"
-# data_path: 1.5.0 ~/autoware_data (step autoware-data), 2.x ~/autoware_data/ml_models (the
-# downloader's default); AUTOWARE_DATA overrides, as for just carla ego-orin.
-if [ "$AUTOWARE_VERSION" = 1.5.0 ]; then ENGINES_DATA="${AUTOWARE_DATA:-$HOME/autoware_data}"
-else ENGINES_DATA="${AUTOWARE_DATA:-$HOME/autoware_data/ml_models}"; fi
-ENGINES_CACHE="$HOME/.cache/rtss-setup/$ENGINES_TAG"
-step autoware-engines "orin" "Autoware $AUTOWARE_VERSION models + prebuilt TensorRT engines (release $ENGINES_TAG) in $ENGINES_DATA"
-check_autoware_engines() {
+# engines_vars <ver>: the release, its data_path and the download cache. data_path: 1.5.0
+# ~/autoware_data (step autoware-data; just carla ego-orin's), 2.x ~/autoware_data/ml_models
+# (the downloader's default); AUTOWARE_DATA overrides 2.x's, as for just carla ego-orin.
+engines_vars() {
+  ENGINES_TAG="engines-orin-jp62-aw$1"; AUTOWARE_PREFIX=/opt/autoware/$1
+  if [ "$1" = 1.5.0 ]; then ENGINES_DATA="$HOME/autoware_data"
+  else ENGINES_DATA="${AUTOWARE_DATA:-$HOME/autoware_data/ml_models}"; fi
+  ENGINES_CACHE="$HOME/.cache/rtss-setup/$ENGINES_TAG"
+}
+step autoware-engines "orin" "models + prebuilt TensorRT engines per Autoware release (releases engines-orin-jp62-aw<ver>) in ~/autoware_data"
+check_autoware_engines() { local v; for v in $AUTOWARE_VERSIONS; do engines_vars "$v"; engines_ok || return 1; done; }
+engines_ok() {
   local m="$ENGINES_CACHE/MANIFEST" rel sum
   [ -f "$m" ] || return 1
   "$AUTOWARE_PREFIX/bin/autoware-download-models" --verify --dir "$ENGINES_DATA" >/dev/null 2>&1 || return 1
@@ -452,7 +612,14 @@ check_autoware_engines() {
   done < <(grep -v '^#' "$m")
 }
 run_autoware_engines() {
-  have gh || die "autoware-engines needs gh (GitHub CLI)"
+  check_gh || die "autoware-engines needs gh, logged in (./setup.sh orin gh)"
+  local v
+  for v in $AUTOWARE_VERSIONS; do
+    engines_vars "$v"; engines_ok && continue
+    say "  $ENGINES_TAG -> $ENGINES_DATA"; engines_one
+  done
+}
+engines_one() {
   # The models: only if they don't verify yet, and from the installed autoware-data
   # tree when this release ships one (1.5.0: /opt/autoware/1.5.0/data, offline links).
   # A download replaces a model the mirror linked and deletes the engine beside it
@@ -470,6 +637,12 @@ run_autoware_engines() {
     install -m 0644 -D "$ENGINES_CACHE/$asset" "$ENGINES_DATA/$rel"
   done < <(grep -v '^#' "$ENGINES_CACHE/MANIFEST")
 }
+
+# The planning sample map: just l3 _host (RViz) fetches it at start; fetched here so the
+# booth's first start needs no internet.
+step sample-map "orin" "Autoware's sample-map-planning in demo/map (demo/fetch-map.sh, 29 MB)"
+check_sample_map() { [ -f "$REPO/demo/map/sample-map-planning/lanelet2_map.osm" ] && [ -f "$REPO/demo/map/sample-map-planning/pointcloud_map.pcd" ]; }
+run_sample_map() { "$REPO/demo/fetch-map.sh"; }
 
 step linger "orin laptop" "systemd user linger, so the booth's rtss-* units run without a desktop login"
 check_linger() { loginctl show-user "$USER" -p Linger 2>/dev/null | grep -qx 'Linger=yes'; }
@@ -552,9 +725,13 @@ run_scensim_carla10() {
 }
 
 step carla10-view "laptop" "the CARLA 1.0 client venv for the chase view and the probe (build/carla-view-venv-1.0)"
-check_carla10_view() { "$REPO/build/carla-view-venv-1.0/bin/python" -c 'import carla, pygame, numpy, zmq' 2>/dev/null; }
+check_carla10_view() { PYGAME_HIDE_SUPPORT_PROMPT=1 "$REPO/build/carla-view-venv-1.0/bin/python" -c 'import carla, pygame, numpy, zmq' 2>/dev/null; }
 # just carla view makes it on first use; --help leaves before any CARLA connection
 run_carla10_view() { (cd "$REPO" && CARLA_VERSION=1.0 just carla view --help >/dev/null); }
+
+step carla-view "laptop" "the CARLA 0.9.16 client venv for the chase view (build/carla-view-venv; BOOTH_PROFILE=legacy)"
+check_carla_view() { PYGAME_HIDE_SUPPORT_PROMPT=1 "$REPO/build/carla-view-venv/bin/python" -c 'import carla, pygame, numpy, zmq' 2>/dev/null; }
+run_carla_view() { (cd "$REPO" && CARLA_VERSION=0.9.16 just carla view --help >/dev/null); }
 
 # ---- driver -------------------------------------------------------------------
 fn() { echo "${1}_${2//-/_}"; }
@@ -562,44 +739,78 @@ roles_of() { local v; v="roles_${1//-/_}"; echo "${!v}"; }
 desc_of() { local v; v="desc_${1//-/_}"; echo "${!v}"; }
 applies() { [[ " $(roles_of "$1") " == *" $ROLE "* ]]; }
 
-mode=status; force=0; sel=()
+# The live side of a booth host, beside the steps (--check): nothing a step can install.
+runtime_checks() {
+  local peer; peer=$([ "$ROLE" = orin ] && echo "$LAPTOP_IP" || echo "$ORIN_IP")
+  note() { if eval "$2" >/dev/null 2>&1; then printf '  %sok%s       %s\n' "$c_ok" "$c_off" "$1"; else printf '  %sno%s       %-14s %s\n' "$c_no" "$c_off" "$1" "$3"; fi; }
+  say "live (not installable; docs/setup.md):"
+  note link "ping -c1 -W2 $peer" "no answer from $peer: the Ethernet cable, the other host up, its link step"
+  note display "[ -S /tmp/.X11-unix/X1 ]" "no X display :1: log in on the desktop (Xorg session, after the desktop step and a reboot)"
+  if [ "$ROLE" = orin ]; then
+    note laptop-ssh check_ssh_laptop "no passwordless ssh to $LAPTOP_SSH (step ssh-laptop)"
+    note laptop-repo "ssh -o BatchMode=yes -o ConnectTimeout=5 $LAPTOP_SSH '[ -f $LAPTOP_REPO/tools/booth/booth.sh ]'" \
+      "no ~/$LAPTOP_REPO checkout on the laptop (clone it there, same commit as here)"
+    note board-serial "[ -e /dev/ttyUSB0 ]" "no /dev/ttyUSB0: the FT232R lead on the board's P6 (docs/booth.md, Cables)"
+    note board-probe "ls /dev/serial/by-id/ | grep -qi mcu-link || grep -qsl 1fc9 /sys/bus/usb/devices/*/idVendor" \
+      "no MCU-LINK (1fc9) on USB: the probe lead on the board's P6"
+  fi
+}
+
+host_arg=""; mode=""; force=0; sel=()
 while [ $# -gt 0 ]; do
   case "$1" in
+    orin|laptop) [ -z "$host_arg" ] && [ ${#sel[@]} = 0 ] || die "the host comes first: ./setup.sh $1 ..."; host_arg="$1" ;;
     --list) mode=list ;;
-    --status) mode=status ;;
+    --check|--status) mode=status ;;
     --run) mode=run ;;
     --force) mode=run; force=1 ;;
     --role) shift; ROLE="${1:-}" ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d'; exit 0 ;;
     -*) die "unknown option $1 (--help)" ;;
     *) sel+=("$1") ;;
   esac
   shift
 done
+if [ -n "$host_arg" ]; then
+  # the host argument names this machine: a mismatch is a wrong terminal, not an override
+  [ "$host_arg" = "$ROLE" ] || die "this is $arch (role $ROLE), not the $host_arg: run ./setup.sh $host_arg on the $host_arg (--role overrides)"
+  # ./setup.sh <host> [steps]: install; ./setup.sh alone: report
+  [ -n "$mode" ] || mode=run
+fi
+[ -n "$mode" ] || mode=status
 [ "$ROLE" = orin ] || [ "$ROLE" = laptop ] || die "role '$ROLE': pass --role orin|laptop"
 for s in "${sel[@]}"; do [[ " ${STEPS[*]} " == *" $s "* ]] || die "no step '$s' (--list)"; done
 [ $force = 0 ] || [ ${#sel[@]} -gt 0 ] || die "--force needs step names (--list)"
-[ ${#sel[@]} -gt 0 ] || sel=("${STEPS[@]}")
+all=0; [ ${#sel[@]} -gt 0 ] || { sel=("${STEPS[@]}"); all=1; }
 
 case $mode in
   list)
-    for s in "${STEPS[@]}"; do printf '%-14s %-12s %s\n' "$s" "$(roles_of "$s")" "$(desc_of "$s")"; done ;;
+    for s in "${STEPS[@]}"; do
+      [ -z "$host_arg" ] || applies "$s" || continue
+      printf '%-17s %-12s %s\n' "$s" "$(roles_of "$s")" "$(desc_of "$s")"
+    done ;;
   status)
     say "role: $ROLE ($arch)"; missing=0
     for s in "${sel[@]}"; do
       applies "$s" || continue
       if "$(fn check "$s")"; then printf '  %sok%s       %s\n' "$c_ok" "$c_off" "$s"
-      else printf '  %smissing%s  %-14s %s\n' "$c_no" "$c_off" "$s" "$(desc_of "$s")"; missing=1; fi
+      else printf '  %smissing%s  %-17s %s\n' "$c_no" "$c_off" "$s" "$(desc_of "$s")"; missing=1; fi
     done
-    [ $missing = 0 ] && say "all set" || say "run: ./setup.sh --run" ;;
+    [ $all = 0 ] || runtime_checks
+    if [ $missing = 0 ]; then say "all set"; else say "run: ./setup.sh $ROLE"; exit 1; fi ;;
   run)
-    say "role: $ROLE ($arch)"
+    say "role: $ROLE ($arch)"; ran=0
     for s in "${sel[@]}"; do
-      applies "$s" || { [ ${#sel[@]} -lt ${#STEPS[@]} ] && say "skip $s (not for $ROLE)"; continue; }
+      applies "$s" || { [ $all = 0 ] && say "skip $s (not for $ROLE)"; continue; }
       if [ $force = 0 ] && "$(fn check "$s")"; then say "ok   $s"; continue; fi
-      say "==== $s: $(desc_of "$s")"
+      say "==== $s: $(desc_of "$s")"; ran=1
       "$(fn run "$s")"
-      "$(fn check "$s")" || die "$s: ran, but its check still fails"
+      if ! "$(fn check "$s")"; then
+        [[ " ${REBOOT_PENDING[*]} " == *" $s "* ]] || die "$s: ran, but its check still fails"
+        say "pending $s (after a reboot)"; continue
+      fi
       say "done $s"
-    done ;;
+    done
+    say "setup done for the $ROLE.${REBOOT_PENDING[*]:+ After a reboot: ${REBOOT_PENDING[*]}.}"
+    [ $ran = 0 ] || say "First run? Reboot (groups, rtprio, desktop apply at login), log in on the desktop, then: ./setup.sh $ROLE --check" ;;
 esac
