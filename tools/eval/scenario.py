@@ -23,7 +23,7 @@ HPC-loss timeout in the middle of the takeover window. A stalled converter
 still stops the stream, 1.0 s later.
 
 `scenario.py gate` execs the C++ gate, demo/host_ws/src/availability_gate
-(phase8-W16; `just l3::host-ws` builds it), through its gate-rt wrapper
+(phase8-W16; `just l3 host-ws` builds it), through its gate-rt wrapper
 (SCHED_FIFO when the rtprio limit allows). W7's rclpy gate went silent for
 250-1134 ms on a loaded host: its one executor thread rewrote a count file
 every tick and ext4 blocked the truncating close() behind writeback
@@ -172,7 +172,7 @@ def gate(log):
         prefix = get_package_prefix("availability_gate")
     except (ImportError, PackageNotFoundError):
         sys.exit("scenario: the availability_gate package is not on AMENT_PREFIX_PATH; "
-                 "build the overlay (`just l3::host-ws`) and source it")
+                 "build the overlay (`just l3 host-ws`) and source it")
     exe = os.path.join(prefix, "lib/availability_gate/gate-rt")
     os.makedirs(os.path.dirname(GATE_PID), exist_ok=True)
     argv = [exe, "--log", log, "--pid-file", GATE_PID, "--ros-args", "--disable-external-lib-logs",

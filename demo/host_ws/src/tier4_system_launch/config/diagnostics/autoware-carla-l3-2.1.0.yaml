@@ -8,7 +8,7 @@
 #   * /autoware/debug/tools is gone (it linked only service_log_checker; 2.1.0's own
 #     autoware-main.yaml dropped it too);
 #   * /autoware/modes/autonomous/available is new (see there).
-# Everything else is autoware-carla-l3.yaml's. just carla::ego-orin passes it as
+# Everything else is autoware-carla-l3.yaml's. just carla ego-orin passes it as
 # l3_diagnostic_graph_path when AUTOWARE_VERSION=2.1.0. Below, 1.5.0's file's header.
 #
 # CARLA demo (docs/design/carla-island-demo.md, unit C1): the diagnostic graph

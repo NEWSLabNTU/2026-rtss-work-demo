@@ -9,7 +9,7 @@
 # Build from the REPOSITORY ROOT (the context is filtered by
 # Dockerfile.dockerignore next to this file):
 #
-#   just l3::container
+#   just l3 container
 #   # = docker build -f demo/l3/container/Dockerfile -t $L3_IMAGE .
 #   #   (L3_IMAGE defaults to sai-l3-autoware:1.5.0-c9-pl021, just/l3.just)
 #
@@ -177,7 +177,7 @@ RUN --mount=type=cache,target=/var/cache/autoware-localrepo,sharing=locked \
 # ===========================================================================
 FROM autoware AS demo
 
-# `just l3::container` prunes dangling images by this label only, never
+# `just l3 container` prunes dangling images by this label only, never
 # another project's on a shared docker host.
 LABEL org.newslab.sai.image="l3-autoware"
 
@@ -210,7 +210,7 @@ RUN source /opt/ros/humble/setup.bash \
     && cd /opt/demo_ws \
     && colcon build --merge-install --event-handlers console_direct- \
     && rm -rf build log
-# Fetched, not tracked: demo/fetch-map.sh (run by `just l3::container`).
+# Fetched, not tracked: demo/fetch-map.sh (run by `just l3 container`).
 COPY demo/map/sample-map-planning/ /opt/demo/map/sample-map-planning/
 
 # The patched rclcpp (stage `rclcpp` above), over the packaged one. Fails

@@ -24,7 +24,7 @@ carla-up:
 carla-down:
     tools/booth/booth.sh carla-down
 
-# Orin: the router, Autoware (carla::ego-orin), takeover_demo, RViz.
+# Orin: the router, Autoware (just carla ego-orin), takeover_demo, RViz.
 autoware-up:
     tools/booth/booth.sh autoware-up
 
@@ -56,10 +56,10 @@ hpc-loss:
 hpc-restore:
     tools/booth/booth.sh hpc-restore
 
-# The driver takes over, once: what SPACE in `just l3::button` or the board's SW1 sends.
+# The driver takes over, once: what SPACE in `just l3 button` or the board's SW1 sends.
 takeover:
     tools/booth/booth.sh takeover
 
-# The log of one part, e.g. `just booth::logs ego -f`.
+# The log of one part, e.g. `just booth logs ego -f`.
 logs part *args:
     tools/booth/booth.sh logs {{part}} {{args}}

@@ -27,9 +27,9 @@ repo's. `python3 tools/eval/selftest.py` runs both halves' selftests (CI).
 | `analysis.py` | declared against observed for one run: the edges, the observed terms, one verdict per declared bar, the rung the run ended on, the longest availability gap (the `hpc_alive` precondition); a row per declared `max_transport` edge the trace observes (phase10-B8); the settle at the observed entry speed, its difference from the profile as the measured response delay, and profile + `response` once declared (phase10-B2); each row's `checked by` (checker sum, runtime monitor, trace) |
 | `render.py` | the static PNG of a run for the slides, and `--table` (markdown) |
 | `timeline.py` | the booth view: pyqtgraph, tails the run directory at 20 Hz; a rung turns red when its dwell passes the checker's `ends within` (window + the first hop of the route below, phase8-W12); the entry-speed flag |
-| `run-board.sh` | one traced act with the island off the host (phase8-W17): `--target board` flashes the ELF with pyocd, starts the gateway on the UART (`just l3::peer`), resets, waits for the island, starts Autoware in the container, the gate, the probe and the act, reads the trace over SWD, and merges and analyses into `build/timeline/<id>/`; `--target qemu` does the same against the QEMU island behind the same gateway config (island face on a unix socket) and reads over the QEMU monitor; `--dry-run` prints the steps. A preflight before flashing (phase9-U5, C6: host overlay, model freshness, no `sai-l3*` container, the probe free, the tty free with a bounded `fuser`, the 1-min load under `RB_LOAD_MAX`) refuses with one `REFUSED <reason>` line and exit 3; the load is checked again at the act; a run without its probe or gate reads `VERDICT: VOID` (exit 4); third-party/safety-island/docs/tracing.md has the table. The board steps ran on the S32K344 in phase8-W8 (docs/takeover-trace.md section 9; `just l3::traced-act`) |
+| `run-board.sh` | one traced act with the island off the host (phase8-W17): `--target board` flashes the ELF with pyocd, starts the gateway on the UART (`just l3 peer`), resets, waits for the island, starts Autoware in the container, the gate, the probe and the act, reads the trace over SWD, and merges and analyses into `build/timeline/<id>/`; `--target qemu` does the same against the QEMU island behind the same gateway config (island face on a unix socket) and reads over the QEMU monitor; `--dry-run` prints the steps. A preflight before flashing (phase9-U5, C6: host overlay, model freshness, no `sai-l3*` container, the probe free, the tty free with a bounded `fuser`, the 1-min load under `RB_LOAD_MAX`) refuses with one `REFUSED <reason>` line and exit 3; the load is checked again at the act; a run without its probe or gate reads `VERDICT: VOID` (exit 4); third-party/safety-island/docs/tracing.md has the table. The board steps ran on the S32K344 in phase8-W8 (docs/takeover-trace.md section 9; `just l3 traced-act`) |
 | `floor_check.py` | island phase15-S4: a floor act's verdict (`run-board.sh floor-drop\|floor-stall\|floor-hold`, the encore with one of the emergency stop's failures injected on the island-floor-inject image): the supervisor record over SWD (`supervisor.bin`: latched by route 3, its verdict within the detection delay of its due, one direct-path latch, no vehicle-side fault for drop/stall, the fault at the held speed for hold) and analysis.py's `floor:` rows; `<dir>/floor.txt`, exit 1 on FAIL |
-| `run-diag.sh`, `actseg.py` | DIAG (spin latency, phase9-U3; the SWD reader `spin_diag.py` is in tools/board): one act on the diag image (`just island::board-build-diag`) with the diag read before and after the act (`just l3::diag-run`); the late spins of the act segment (`just l3::diag-actseg`). the island's tools/diag/README.md |
+| `run-diag.sh`, `actseg.py` | DIAG (spin latency, phase9-U3; the SWD reader `spin_diag.py` is in tools/board): one act on the diag image (`just island board-build-diag`) with the diag read before and after the act (`just l3 diag-run`); the late spins of the act segment (`just l3 diag-actseg`). the island's tools/diag/README.md |
 
 ## Dependencies
 
@@ -42,7 +42,7 @@ Humble and the Autoware 1.5.0 messages sourced (the L3 overlay,
 `demo/l3/container/bin/l3-env`); merge.py needs the island's
 `src/safety_island_tracing/island_trace.py`. The declared side needs a
 play_launch that parses rlm v0.1.46 (92043c82 or later: nano-ros's vendored
-pin after PR 1394, or `PLAY_LAUNCH_CHECK=<path>`), and the island's `just island::sync`
+pin after PR 1394, or `PLAY_LAUNCH_CHECK=<path>`), and the island's `just island sync`
 for the resolved model.
 
 ## Use
@@ -63,14 +63,14 @@ By hand, one terminal each, into one run directory (default
 `build/timeline/live`); Autoware must be launched with
 `operation_mode_availability_topic:=/system/operation_mode/availability_raw`.
 The gate, the probe and the buttons run as run-board.sh runs them: `env -i`,
-`demo/l3/container/bin/l3-env` over `build/l3-host-ws` (`just l3::host-ws`
+`demo/l3/container/bin/l3-env` over `build/l3-host-ws` (`just l3 host-ws`
 first), rmw_zenoh_cpp on domain 10:
 
 ```
-just l3::scenario gate       # the availability gate
-just l3::probe               # the probe and logger
-just l3::timeline            # the live view; `just l3::timeline <dir> <file.png>` renders instead
-just l3::scenario buttons    # ODD exit / driver takes over / HPC loss
+just l3 scenario gate       # the availability gate
+just l3 probe               # the probe and logger
+just l3 timeline            # the live view; `just l3 timeline <dir> <file.png>` renders instead
+just l3 scenario buttons    # ODD exit / driver takes over / HPC loss
 ```
 
 A run directory holds `probe.jsonl`, `gate.jsonl`, `scenario.jsonl`,
@@ -80,7 +80,7 @@ A run directory holds `probe.jsonl`, `gate.jsonl`, `scenario.jsonl`,
 ## Caveats
 
 - The gate is the C++ node `availability_gate` (phase8-W16), built by
-  `just l3::host-ws` and started through its `gate-rt` wrapper (SCHED_FIFO
+  `just l3 host-ws` and started through its `gate-rt` wrapper (SCHED_FIFO
   when `ulimit -r` allows; it is 0 for this user, so SCHED_OTHER). W7's
   rclpy gate went silent for 250-1134 ms on a loaded host because its
   executor thread blocked in file writes (docs/takeover-trace.md, section

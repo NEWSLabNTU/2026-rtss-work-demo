@@ -10,7 +10,7 @@ carla`: encore, a and b PASS at RTF 1.000 with SSv2 junit PASS), unit C4,
 each act triggered by its scenario at its place (encore, a, b back to back
 on one boot; every ODD exit `segment` at x 239.8-240.0), unit C5, the booth
 image with the LEDs (its record matches the trace within a tick), and unit
-C8, the proof casts of acts b and a (`just carla::cast`), and unit C6, the
+C8, the proof casts of acts b and a (`just carla cast`), and unit C6, the
 board's SW1/SW2 driving acts a and encore (`RB_TRIGGER=board`, section
 3.4). The island keeps today's serial link
 and gateway (1.1); a direct island-Autoware link is recorded as future work
@@ -61,8 +61,8 @@ contract checks stay exactly as they are.
 ```
  planning simulator (container, sai-l3-autoware:1.5.0-c8)       host                       board
  Autoware 1.5.0, rmw_zenoh_cpp, domain 10  --tcp-->  rmw_zenohd :7447  <-- gateway router --serial 921600--> island
- (demo/l3/container/bin/l3-autoware,                 (just l3::router)     (demo/l3/router/island-gateway.json5,      (3 MRM nodes,
-  tier4_system_launch overlay)                                             just l3::peer, docs/serial-link.md)         nano-ros, Zephyr 4.4)
+ (demo/l3/container/bin/l3-autoware,                 (just l3 router)     (demo/l3/router/island-gateway.json5,      (3 MRM nodes,
+  tier4_system_launch overlay)                                             just l3 peer, docs/serial-link.md)         nano-ros, Zephyr 4.4)
                          takeover_demo on the host: availability_gate (C++, SCHED_FIFO), odd_monitor,
                          takeover_hmi, driver_button, hazard_relay, graph_watcher (demo/l3/README.md)
 ```
@@ -104,8 +104,8 @@ every measured path, and the island's graph and liveliness semantics
 
 ### 1.3 The island attaches exactly as today
 
-Nothing changes on the board or in the link: the same image, `just l3::router`,
-`just l3::peer`, domain 10. On the host, the island's topics (the `topics:` section of
+Nothing changes on the board or in the link: the same image, `just l3 router`,
+`just l3 peer`, domain 10. On the host, the island's topics (the `topics:` section of
 `src/safety_island_bringup/launch/safety_island.contract.yaml`)
 must be produced and consumed by the CARLA ego the same way:
 
@@ -184,7 +184,7 @@ NIC with a static address on the board's subnet.
 What D1 would change:
 
 - Autoware launch: nothing; `rmw_zenohd` already listens on `tcp/[::]:7447`.
-  `just l3::peer` goes away.
+  `just l3 peer` goes away.
 - Island image: `-S island-ethernet` instead of `island-serial` (fix the
   graph-discovery line first), net pools sized down, the DMA-reachable SRAM
   rule for descriptors (board-facts "TCM is not DMA-reachable").
@@ -201,7 +201,7 @@ What D1 would change:
   domain 10 and the scenario side stays on 9: separate RTPS port ranges
   (7400 + 250 x domain), still isolated, since the agent relay is TCP.
 - Risk to the validated serial demo: none while it is a separate snippet
-  and build dir; the serial image and `just l3::peer` stay the default.
+  and build dir; the serial image and `just l3 peer` stay the default.
 
 Units, when this is picked up: L1 = D0 on the bench (Autoware's router with
 the gateway's deltas and a serial listen endpoint; G: the soak of
@@ -698,9 +698,9 @@ Each unit ends in a gate that is a run, not a review.
 | C8 | proof cast: a screencast of one act run end to end. A new 1920x1080 TurboVNC display `:3` (`/opt/TurboVNC/bin/vncserver :3 -geometry 1920x1080`; `:1`/`:2` are the user's 1240x900 desktops and `:9` another user's: never touched), recorded with `ffmpeg -f x11grab` from `:3`. On screen and readable at 1080p: the CARLA chase view of the hero; a map panel with the ODD polygon (2.5), the ego pose and a marker where the ODD exit fired; the takeover request (`/system/operation_mode/availability`, the operation mode, `/system/takeover_request/state`); the island's MRM state with its LED colour mirrored on screen (section 3.2's mapping, from `/system/fail_safe/mrm_state`; the host has no webcam for the board itself); wall-clock and simulation timestamps | one cast in which ODD exit -> takeover request -> island MRM -> stop are visible in that order | **[x] done 2026-10-14** (below) |
 | L1-L3 | direct link, future (1.5): D0 one router on serial, then D1 Ethernet after a media converter | 1.5's gates | |
 
-**C1 status (2026-10-14, evidence).** Glue: `just/carla.just` (`carla::server`,
-`carla::sim`, `carla::ego`, `carla::takeover`, `carla::standin`,
-`carla::scenario`, `carla::rclcpp`), `demo/carla/ego-overlay.bash`,
+**C1 status (2026-10-14, evidence).** Glue: `just/carla.just` (`just carla server`,
+`just carla sim`, `just carla ego`, `just carla takeover`, `just carla standin`,
+`just carla scenario`, `just carla rclcpp`), `demo/carla/ego-overlay.bash`,
 `demo/carla/play_launch.yaml`, `demo/carla/island_standin.py`, the merged
 graph above; CSB `e77f0b0`, `971c184`, `c060ddc` (opt-in `just ego-av`
 knobs `EGO_RMW_IMPLEMENTATION`, `EGO_OVERLAY`, `EGO_LAUNCH_ARGS`,
@@ -715,7 +715,7 @@ starts back to back, each from a cold CARLA (`/mnt/evo/aeon/scratch-csb/c1/start
 | 4 | 18.8 | 37.9 s, 125/125 (16 slow constructors, none stalled) | none (238) | 10.000 Hz, `availability_gate` | failures=0 errors=0 |
 | 5 | 34.2 | 37.0 s, 125/125 (16 slow, none stalled) | none (238) | 10.000 Hz, `availability_gate` | failures=0 errors=0 |
 
-"MRM nodes": `ros2 node list` (rmw_zenoh_cpp, domain 10, `just l3::nodes`)
+"MRM nodes": `ros2 node list` (rmw_zenoh_cpp, domain 10, `just l3 nodes`)
 has no `/mrm_handler`, `/mrm_emergency_stop_operator`,
 `/mrm_comfortable_stop_operator` (only the ADAPI's `/adapi/node/mrm_request`);
 the stock CSB run of section 0 had them. The rate is `ros2 topic hz` over
@@ -724,7 +724,7 @@ the stock CSB run of section 0 had them. The rate is `ros2 topic hz` over
 timer) 142-661 ms. No ODD exit fired (odd_monitor: 30 km/h, no polygon).
 What it took, beyond the plan's list (demo/carla/README.md, traps):
 
-- **a stand-in for the island's always-on outputs** (`carla::standin`:
+- **a stand-in for the island's always-on outputs** (`just carla standin`:
   mrm_state NORMAL, the emergency operator's idle pass-through). Without them
   `/autoware/system` (its `emergency_control_command` topic check) is ERROR,
   autonomous never available, the agent stays in PLANNING and SSv2 errors
@@ -732,7 +732,7 @@ What it took, beyond the plan's list (demo/carla/README.md, traps):
   island attached" in G1 therefore means no island and this stand-in; it
   answers no MRM.
 - **the L3 image's rclcpp patch (trap 2b), on the host**: `just
-  carla::rclcpp` builds it over the host's 16.0.21, the ego alone loads it.
+  carla rclcpp` builds it over the host's 16.0.21, the ego alone loads it.
   Without it behavior_path_planner went silent on the first route.
 - **`ZENOH_RUNTIME` 8 workers (trap 2c) and observable container mode.**
   In CSB's isolated mode (~200 zenoh peers, gossip-meshed) the starts were
@@ -759,7 +759,7 @@ it, the control-command callback returns before applying anything while
 MANUAL, and `drive_manual` (called once per frame by the main loop) holds
 the lane at the speed it had at the takeover. A new vehicle session starts
 AUTONOMOUS. `honor_emergency_cmd` became a launch argument (default false)
-in place of `emergency_full_brake` (2.4). `just carla::ego` is started with
+in place of `emergency_full_brake` (2.4). `just carla ego` is started with
 `allow_manual:=true` by run-board.sh (`CARLA_EGO_ARGS`).
 
 | check | result |
@@ -1087,7 +1087,7 @@ What it took:
 
 | run | what failed | fix |
 |---|---|---|
-| bench | `just l3::peer` refused: `fuser` on the gateway tty ran over 10 min. A `find /` left running (orphaned) had walked into the sshfs NAS and held about 1,900 directory fds there; fuser stat()s every open file | `scripts/tty-holders.sh` (readlink of /proc/<pid>/fd, 0.03 s with that walk running) in l3::peer, board-peer and run-board's preflight (demo/carla/README.md trap 19) |
+| bench | `just l3 peer` refused: `fuser` on the gateway tty ran over 10 min. A `find /` left running (orphaned) had walked into the sshfs NAS and held about 1,900 directory fds there; fuser stat()s every open file | `scripts/tty-holders.sh` (readlink of /proc/<pid>/fd, 0.03 s with that walk running) in just l3 peer, board-peer and run-board's preflight (demo/carla/README.md trap 19) |
 | c6-a1 | FAIL with no reason, though the table was 6/6, MANUAL reached and the junit PASS: the board branch of act a skipped the verdict | the MANUAL check runs after either branch (`dcf8425`); c6-a1's SUMMARY otherwise as c6-a2 (`board SW1 (injected, ..., inject -> seen 160.2 ms, seen -> MANUAL request 7.32 ms)`, trace 14,042 B over 19.8 s) |
 | c6-b1 | no verdict: Autoware never left INITIALIZING (load 33 at the act, trap 16) | rerun; c6-b2 was stopped at step 5 (SIGINT, teardown, orphans 0) when the board was handed to the paper's experiments |
 
@@ -1105,11 +1105,11 @@ the 10 s window and the 200 ms hold the debounce needs; presses on a
 `--keep-boot` chain (each act here ran on its own boot); the booth image
 under the planning simulator; the cause of c6-a1's timer overruns.
 
-**C8 status (2026-10-14, evidence).** `just carla::cast [run-board options]
+**C8 status (2026-10-14, evidence).** `just carla cast [run-board options]
 a|b|encore <id>` (`demo/carla/cast.sh`, `demo/carla/cast_dashboard.py`;
 demo/carla/README.md, "C8") runs one act with run-board.sh `--sim carla`,
 starts the dashboard on the TurboVNC display `:3` (1920x1080, no desktop:
-`just carla::cast-display`) at run-board's step 6, records it with ffmpeg
+`just carla cast-display`) at run-board's step 6, records it with ffmpeg
 x11grab (h264_nvenc, 30 fps) from step 7 (the scenario starts) to 8 s
 after step 8 (the readout), and cuts a still at each transition the act is
 about. The dashboard, one window, one clock (the host's wall clock and
@@ -1376,7 +1376,7 @@ vehicle_cmd_gate, island_restamp; hazard_relay the one publisher of
 `/system/hazard_lights_cmd`, W18's topic_tools relay removed), host only;
 the board image unchanged in what it publishes (this round's gate image;
 w9c-b3 and the planning-simulator runs on the image with the supervisor
-fix). CARLA: the W9 host overlay (`just l3::host-ws` from that branch) in
+fix). CARLA: the W9 host overlay (`just l3 host-ws` from that branch) in
 place of build/l3-host-ws; planning simulator: `L3_IMAGE=
 sai-l3-autoware:1.5.0-w9` (built from the branch) and `RB_HOST_WS` the W9
 overlay. `hazard_lights_on` is from the hazard event to the vehicle's

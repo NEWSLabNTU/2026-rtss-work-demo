@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# RViz for the booth (carla::rviz): Autoware's theme (qt5ct + autoware.qss,
+# RViz for the booth (just carla rviz): Autoware's theme (qt5ct + autoware.qss,
 # setup.sh autoware-theme), then the window maximized once it appears, when
 # wmctrl is installed: RViz restores its saved window state over the config's size.
 #   demo/carla/rviz/booth-rviz.sh <config.rviz> <vehicle_info.param.yaml>

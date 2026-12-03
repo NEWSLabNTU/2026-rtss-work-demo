@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A lighter top lidar for acb_bridge: the car's generated carla_sensors.yaml with the lidar's
-channel count changed (`just carla::acb` with LIDAR_CHANNELS; booth default 128, the spec's).
+channel count changed (`just carla acb` with LIDAR_CHANNELS; booth default 128, the spec's).
 
 The vehicle spec (sim_vehicle_spec vehicles/<model>.yaml) stays the source of truth and is
 not edited: this writes a derived copy that keeps its spec_hash, so acb_bridge's check against

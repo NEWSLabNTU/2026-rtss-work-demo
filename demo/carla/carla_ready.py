@@ -6,8 +6,8 @@
 One attempt, then exit: 0 and `<server version> <map name>` on stdout when
 the server answers its version and serves a world whose map has a name;
 1 and one line of why not on stdout otherwise. run-board.sh --sim carla
-calls it every 2 s after `just carla::server`, within RB_CARLA_TIMEOUT,
-before it starts the scenario side (just carla::sim).
+calls it every 2 s after `just carla server`, within RB_CARLA_TIMEOUT,
+before it starts the scenario side (just carla sim).
 
 Why not only the TCP port: CARLA opens port 2000 before it answers RPC
 and before its first map is loaded, so an open port says nothing about a

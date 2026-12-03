@@ -48,7 +48,7 @@ if [ "${BOOTH_PROFILE:-}" = legacy ]; then
 elif [ -n "${BOOTH_PROFILE:-}" ] && [ "$BOOTH_PROFILE" != carla10 ]; then
   echo "booth: unknown BOOTH_PROFILE '$BOOTH_PROFILE' (legacy, or unset)" >&2; exit 2
 fi
-# Laptop-side settings passed to its units (unset: the defaults): LIDAR_CHANNELS (carla::acb),
+# Laptop-side settings passed to its units (unset: the defaults): LIDAR_CHANNELS (just carla acb),
 # CARLA_HOST and WORLD_BIND (CARLA as a service, scensim issue 261), LAPTOP_SCENSIM_DIR
 # (the laptop's SCENSIM_DIR, e.g. a scensim with world.bind; the Orin's stays as it is).
 # CARLA_VERSION (0.9.16 or 1.0: the laptop's CARLA server, scensim build and bridge profile).
@@ -135,14 +135,14 @@ board_reset() {
 
 # ---- the parts -------------------------------------------------------------------
 autoware_router_up() {
-  start orin router - just l3::router
+  start orin router - just l3 router
   wait_for 30 "the Orin router on 7447" orin router "$(port_up 7447)"
 }
 island_up() {
   alive orin router || autoware_router_up
   [ -e /dev/ttyUSB0 ] || die "no /dev/ttyUSB0: is the FT232R (DCD-LZ) cable plugged into the Orin?"
   # sg: the user manager may predate the dialout membership (it applies from the next login).
-  start orin island-gateway - sg dialout -c "'just l3::peer'"
+  start orin island-gateway - sg dialout -c "'just l3 peer'"
   wait_for 30 "the island gateway on 7449" orin island-gateway "$(port_up 7449)"
   board_reset
   local t=0; say "waiting for the island's nodes (up to 60s)"
@@ -158,13 +158,13 @@ island_flash() {
 }
 
 carla_up() {
-  start laptop carla-server - env -u DISPLAY just carla::server
+  start laptop carla-server - env -u DISPLAY just carla server
   wait_for 120 "CARLA on the laptop (2000)" laptop carla-server "$(port_up 2000)"
-  start laptop router - just carla::router-laptop
+  start laptop router - just carla router-laptop
   wait_for 30 "the laptop router linked to the Orin" laptop router "ss -tn | grep -q '$ORIN_IP:7447'"
-  start laptop carla-sim - just carla::sim
+  start laptop carla-sim - just carla sim
   wait_for 180 "the scenario side's agent relay (5560)" laptop carla-sim "$(port_up 5560)"
-  start laptop acb - just carla::acb
+  start laptop acb - just carla acb
   local t=0; say "waiting for /clock from acb (up to 180s)"
   until clock_ok; do
     alive laptop acb || { on laptop "tail -n 25 build/booth/acb.log" >&2; die "rtss-acb exited"; }
@@ -174,12 +174,12 @@ carla_up() {
   # BOOTH_VIEW=0: no CARLA window (the view's client once flooded CARLA's log
   # after a scenario's despawn, 2026-12-03).
   if [ "${BOOTH_VIEW:-1}" = 0 ]; then say "laptop: BOOTH_VIEW=0, no CARLA window"
-  elif on laptop "just --show carla::view >/dev/null 2>&1"; then start laptop carla-view "$DISPLAY_LAPTOP" just carla::view
-  else say "laptop: no carla::view recipe yet; skipping the CARLA window"; fi
+  elif on laptop "just --show carla::view >/dev/null 2>&1"; then start laptop carla-view "$DISPLAY_LAPTOP" just carla view
+  else say "laptop: no just carla view recipe yet; skipping the CARLA window"; fi
 }
 carla_down() { for p in carla-view acb carla-sim router carla-server; do stop laptop "$p"; done; }
 
-# The gate's real scheduling, every thread: carla::takeover runs it under
+# The gate's real scheduling, every thread: just carla takeover runs it under
 # play_launch --sched (SCHED_FIFO 20 through the capped RT helper).
 gate_rt_check() {
   local pid t=0
@@ -206,7 +206,7 @@ autoware_up() {
   alive orin router || autoware_router_up
   local try
   for try in 1 2 3; do
-    start orin ego - just carla::ego-orin
+    start orin ego - just carla ego-orin
     wait_for 300 "Autoware startup" orin ego "grep -q 'Startup complete' build/booth/ego.log"
     # rmw_zenoh can miss the latched /map/vector_map for one subscriber. The
     # mission planner's manual_lane_change_handler then dies on the first route
@@ -217,9 +217,9 @@ autoware_up() {
     stop orin ego
     [ $try = 3 ] && die "Autoware's planner never got the map in 3 starts"
   done
-  start orin takeover - just carla::takeover "scenario_file:=$REPO/$BOOTH_XOSC"
+  start orin takeover - just carla takeover "scenario_file:=$REPO/$BOOTH_XOSC"
   gate_rt_check
-  start orin rviz "$DISPLAY_ORIN" just carla::rviz
+  start orin rviz "$DISPLAY_ORIN" just carla rviz
   # The encore's HPC-loss button, pressed by the laptop's SSv2 over UDP.
   start orin act - python3 -u tools/booth/act_listener.py --port "$ACT_PORT" --allow "${LAPTOP#*@}"
 }
@@ -233,7 +233,7 @@ up() {
   # acb, the island before Autoware (the gate's inputs), Autoware before acb's /clock.
   autoware_router_up
   island_up
-  start laptop carla-server - env -u DISPLAY just carla::server
+  start laptop carla-server - env -u DISPLAY just carla server
   autoware_up
   carla_up
   say "booth is up. Run a scenario: booth.sh scenario <xosc>   (one per ego start)"
@@ -283,14 +283,14 @@ scenario() {
   # until reboot) must not carry over (demo/carla/README.md trap 28).
   board_reset
   local t=0; until board_nodes_ok; do t=$((t + 5)); [ $t -ge 60 ] && die "no island nodes after the reset"; sleep 5; done
-  start orin takeover - just carla::takeover $odd
+  start orin takeover - just carla takeover $odd
   gate_rt_check
   sleep 5
   alive orin act || start orin act - python3 -u tools/booth/act_listener.py --port "$ACT_PORT" --allow "${LAPTOP#*@}"
   # The encore's CustomCommandAction runs $SAI_ACT_TRIGGER hpc-loss on the laptop.
   # The scenario run is not a unit: it gets the laptop-side settings here, as start() gives the units.
   on laptop "${LAPTOP_SCENSIM_DIR:+SCENSIM_DIR=$LAPTOP_SCENSIM_DIR }${CARLA_VERSION:+CARLA_VERSION=$CARLA_VERSION }${CARLA_HOST:+CARLA_HOST=$CARLA_HOST }${WORLD_BIND:+WORLD_BIND=$WORLD_BIND }${VEHICLE_MODEL:+VEHICLE_MODEL=$VEHICLE_MODEL }SAI_ACT_TRIGGER=\"python3 -I \$PWD/demo/carla/act_trigger.py udp:$ORIN_IP:$ACT_PORT\" \
-    OUTPUT_DIR=\$HOME/rtss-runs/\$(date +%m%d-%H%M%S) just carla::scenario '$x'"
+    OUTPUT_DIR=\$HOME/rtss-runs/\$(date +%m%d-%H%M%S) just carla scenario '$x'"
 }
 # hpc-loss / hpc-restore by hand: SIGSTOP / SIGCONT the availability gate.
 hpc_signal() {
@@ -299,7 +299,7 @@ hpc_signal() {
 }
 hpc_loss() { hpc_signal STOP; }
 hpc_restore() { hpc_signal CONT; }
-# takeover: the driver's response, once (what SPACE in `just l3::button` or SW1 sends).
+# takeover: the driver's response, once (what SPACE in `just l3 button` or SW1 sends).
 takeover() { ros10 "timeout 20 ros2 topic pub --once /demo/driver/response std_msgs/msg/Empty '{}'" >/dev/null && say "driver takeover sent"; }
 
 case "${1:-}" in

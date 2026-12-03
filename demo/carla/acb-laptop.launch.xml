@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The laptop half of the two-host CARLA ego (`just carla::acb`): acb_bridge and scensim's
-     vehicle agent, without Autoware. Autoware runs on the AGX Orin (`just carla::ego-orin`);
+<!-- The laptop half of the two-host CARLA ego (`just carla acb`): acb_bridge and scensim's
+     vehicle agent, without Autoware. Autoware runs on the AGX Orin (`just carla ego-orin`);
      the two meet on rmw_zenoh_cpp, domain 10, through the laptop's router
-     (`just carla::router-laptop`), which is connected to the Orin's (tcp/192.168.71.2:7447).
+     (`just carla router-laptop`), which is connected to the Orin's (tcp/192.168.71.2:7447).
 
      This is scensim v0.2.1's `just ego-av` cut along its own seam: ego-av launches
      acb_launch carla_simulator.launch.xml, which is two includes, the Autoware profile
@@ -20,11 +20,11 @@
   <arg name="release_ack_endpoint" default="tcp://127.0.0.1:5557"/>
   <arg name="relay" default="tcp://localhost:5560" description="the scenario's agent relay"/>
   <!-- acb_bridge's sensor set: the car's generated carla_sensors.yaml, or a derived copy with a
-       lighter top lidar (LIDAR_CHANNELS in `just carla::acb`; demo/carla/lidar_variant.py) -->
+       lighter top lidar (LIDAR_CHANNELS in `just carla acb`; demo/carla/lidar_variant.py) -->
   <arg name="vehicle_config" default="$(find-pkg-share sim_vehicle_spec)/generated/$(var vehicle_model)/carla_sensors.yaml"/>
   <!-- The car's physics and the pedal maps that belong to it. Defaults: CARLA 0.9.16's
-       blueprint physics (`just carla::sim` runs scensim with vehicle_physics:=none) and the
-       blueprint's maps. CARLA_VERSION=1.0 (`just carla::acb`): the spec's physics, which the
+       blueprint physics (`just carla sim` runs scensim with vehicle_physics:=none) and the
+       blueprint's maps. CARLA_VERSION=1.0 (`just carla acb`): the spec's physics, which the
        world server applies (acb verifies it), and the 1.0 body's maps from its description. -->
   <arg name="carla_physics" default="none"/>
   <arg name="carla_physics_mode" default="verify"/>
@@ -37,7 +37,7 @@
     <arg name="disabled_sensors" value="camera6/camera_link"/>
     <arg name="vehicle_config" value="$(var vehicle_config)"/>
     <arg name="autoware_spec_hash_file" value="$(find-pkg-share $(var vehicle_model)_description)/config/spec_hash.yaml"/>
-    <!-- CARLA 0.9.16: the blueprint's physics (`just carla::sim` runs scensim with vehicle_physics:=none) -->
+    <!-- CARLA 0.9.16: the blueprint's physics (`just carla sim` runs scensim with vehicle_physics:=none) -->
     <arg name="carla_physics" value="$(var carla_physics)"/>
     <arg name="carla_physics_mode" value="$(var carla_physics_mode)"/>
     <!-- The pedal maps MUST match that physics, so they are the blueprint's, given explicitly.

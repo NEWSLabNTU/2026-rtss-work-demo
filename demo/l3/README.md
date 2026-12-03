@@ -8,31 +8,31 @@ Design: `docs/roadmap/phase-8-rtss-work-demo.md` (D2, D3, D5). Recipes:
 |---|---|---|
 | `container/` | the Autoware 1.5.0 image (Dockerfile, entrypoint, `run.sh`, the `l3-*` scripts it carries) | W3 |
 | `takeover_demo/` | the host-side ROS 2 package (ament_python) and its launch contract | W3 |
-| `router/` | the island gateway router (`just l3::peer`) | W2 |
+| `router/` | the island gateway router (`just l3 peer`) | W2 |
 | `contracts/` | the demo contract with the four new keys | W6 |
 
 ## Run it
 
 One domain (10), one stock `rmw_zenohd` on the host (7447). Autoware runs in
 the container on the host network and dials it; the island reaches it through
-the gateway router (W2, `just l3::peer`, on the host). RViz runs on the host.
+the gateway router (W2, `just l3 peer`, on the host). RViz runs on the host.
 
 ```sh
-just l3::container                 # build the image, sai-l3-autoware:1.5.0-c9-pl021 (once; layers cached)
-just l3::router                    # terminal 1: the stock router, 7447
-just l3::autoware                  # terminal 2: Autoware in the container
-just l3::takeover                  # terminal 3: the takeover nodes, same container
-just l3::peer                      # terminal 4: the island gateway (W2), then reset the board
-just l3::run hpc                   # one act: drive | hpc | odd | odd-respond
-just l3::nodes                     # ros2 node list, domain 10, over zenoh
-just l3::rviz                      # RViz on the host
-just l3::button                    # the booth keyboard (run l3-takeover driver_button:=false)
+just l3 container                 # build the image, sai-l3-autoware:1.5.0-c9-pl021 (once; layers cached)
+just l3 router                    # terminal 1: the stock router, 7447
+just l3 autoware                  # terminal 2: Autoware in the container
+just l3 takeover                  # terminal 3: the takeover nodes, same container
+just l3 peer                      # terminal 4: the island gateway (W2), then reset the board
+just l3 run hpc                   # one act: drive | hpc | odd | odd-respond
+just l3 nodes                     # ros2 node list, domain 10, over zenoh
+just l3 rviz                      # RViz on the host
+just l3 button                    # the booth keyboard (run l3-takeover driver_button:=false)
 ```
 
-`where=host` on `l3::autoware`, `l3::takeover`, `l3::button`, `l3::run` runs the
+`where=host` on `just l3 autoware`, `just l3 takeover`, `just l3 button`, `just l3 run` runs the
 same scripts on the host under `env -i` (build the host copy of the overlay
-first: `just l3::host-ws`). `just l3::island-qemu <elf> <port> <secs> <host>`
-boots a QEMU island image into a router on the host. `just eval::contract-check` is the CI
+first: `just l3 host-ws`). `just l3 island-qemu <elf> <port> <secs> <host>`
+boots a QEMU island image into a router on the host. `just eval contract-check` is the CI
 job.
 
 Fresh machine, every setup step, and the recorded board path
@@ -46,9 +46,9 @@ after `Registered 112 members`; if it does not within a minute, Ctrl-C it,
 wait 10 s (the zenoh lease) and start it again, and see trap 2.
 
 A second router on one host (a rehearsal beside the booth): `just
-l3::router 7461` and `L3_ROUTER_PORT=7461
+l3 router 7461` and `L3_ROUTER_PORT=7461
 ZENOH_CONFIG_OVERRIDE='connect/endpoints=["tcp/localhost:7461"]' just
-l3::autoware` (`run.sh` passes both through), with another `ROS_DOMAIN_ID`.
+l3 autoware` (`run.sh` passes both through), with another `ROS_DOMAIN_ID`.
 
 ## The container (`container/`)
 
@@ -69,8 +69,8 @@ l3::autoware` (`run.sh` passes both through), with another `ROS_DOMAIN_ID`.
   `dpkg-query -W` on 2026-10-05 gives `ros-humble-rmw-zenoh-cpp
   0.1.10-1jammy.20260915.210859` and `ros-humble-zenoh-cpp-vendor
   0.1.10-1jammy.20260915.201617`, both held. Which side runs what: the
-  image runs Autoware (`just l3::autoware`); the host runs the stock router
-  (`just l3::router`, `rmw_zenohd`), the island gateway (`just l3::peer`) and
+  image runs Autoware (`just l3 autoware`); the host runs the stock router
+  (`just l3 router`, `rmw_zenohd`), the island gateway (`just l3 peer`) and
   run-board.sh's gate, probe and scenario, on the host's stock rclcpp
   (16.0.21), not the image's patched 16.0.19;
 - `librclcpp.so` rebuilt from rclcpp 16.0.19 (the packaged version) with
@@ -102,7 +102,7 @@ RViz inside; `L3_DEBUG=1` adds SYS_PTRACE for gdb.
 Measured:
 
 ```
-l3::container: sai-l3-autoware:1.5.0 in 5 s, 5.29 GB          (layers cached)
+l3 container: sai-l3-autoware:1.5.0 in 5 s, 5.29 GB          (layers cached)
 #10 244.5 localrepo: installed 456 packages suffixed -1-5-0
 BUILD rc=0 elapsed=283 s                                      (heavy stage, .deb cached)
 #10 0.220 localrepo: downloading https://github.com/NEWSLabNTU/autoware-localrepo/releases/download/1.5.0-2/...
@@ -114,17 +114,17 @@ So a cold build is about 180 s of download plus 283 s of install, 7.7 min
 takeover package rebuilds in 5-40 s. Image 5.29 GB. Autoware in the container
 (stock component containers): 57 processes, 3.0 GiB RSS.
 
-RViz. The lowest-risk option is RViz on the host over zenoh (`just l3::rviz`);
+RViz. The lowest-risk option is RViz on the host over zenoh (`just l3 rviz`);
 the image also carries it (`L3_X=1`). Measured side by side on one private
 Xvfb display (software GL, 2813x1565 window, `autoware.rviz` with the point
 cloud map, RViz's own frame-rate readout, three readings each, host load ~20):
 
 | where | fps | CPU |
 |---|---|---|
-| host, over zenoh (`just l3::rviz`) | 7, 7, 7 | 264 % |
+| host, over zenoh (`just l3 rviz`) | 7, 7, 7 | 264 % |
 | container, X socket (`L3_X=1`) | 6, 6, 6 | 261 % |
 
-`just l3::rviz` passes `sample_vehicle_description`'s `vehicle_info.param.yaml`:
+`just l3 rviz` passes `sample_vehicle_description`'s `vehicle_info.param.yaml`:
 without it the config fails ("Statically typed parameter 'wheel_radius' must
 be initialized").
 
@@ -350,7 +350,7 @@ Starts: 10 of 10 on the final image (load 13.5-28.8; 3-4 s each), and 10 of
 `nodes 30/31`: `logging_diag_graph` "Exited without code", trap 13. In every
 start the takeover launch came up and the gate ran SCHED_FIFO 20 with
 `mlockall MCL_CURRENT|MCL_FUTURE`, as root (`docker exec`, what `just
-l3::takeover` does) on odd starts and as the image user `aw` on even ones:
+l3 takeover` does) on odd starts and as the image user `aw` on even ones:
 
 ```
 [gate-rt-2] gate: /system/operation_mode/availability_raw -> /system/operation_mode/availability (pid 2058), log -, SCHED_FIFO 20, mlockall MCL_CURRENT|MCL_FUTURE, count /dev/shm/sai-availability-gate-2058.count
@@ -371,7 +371,7 @@ Every thread of the gate inherits the class (21-36 threads `FF 20`, zenoh's
 
 The acts, one start, the QEMU island (the island sources at f7c9369, main
 when W24 began; W15's lease and W25's trim landed later; domain 10, heap 102,400; `w15-ctl/build-qemu-m10`, sha256 `2560fe38be6a`)
-joined before the first engage, `l3::scenario` for each:
+joined before the first engage, `just l3 scenario` for each:
 
 ```
 VERDICT: PASS drive: v 2.97 -> 4.12 m/s, availability 10.0 Hz, mrm NORMAL          (initial pose, goal, route SET, engage)
@@ -417,7 +417,7 @@ probe: n=5993 span=599.2 s rate=10.00 Hz max_gap=111.38 ms ... gaps>150ms=0 >250
 
 W16's s4 (same load band, the host, SCHED_OTHER): 113.67 ms own, 122.46 ms
 external. The host path (`where=host`) builds the same gate in
-`just l3::host-ws`; with this user's rtprio limit of 0 it runs SCHED_OTHER.
+`just l3 host-ws`; with this user's rtprio limit of 0 it runs SCHED_OTHER.
 
 ## Traps (each one cost time today)
 

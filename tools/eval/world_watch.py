@@ -7,11 +7,11 @@
 run-board.sh --sim carla starts it beside the act (step 7). Every
 --every seconds it checks what the act needs to be able to drive:
 
-  - CARLA: its process group (just carla::server) has a live member;
-  - the scenario side: just carla::sim's log has no `[node:/swb_carla_world]`
+  - CARLA: its process group (just carla server) has a live member;
+  - the scenario side: just carla sim's log has no `[node:/swb_carla_world]`
     or `[node:/scenario_world_bridge] Exited with code <n>` (play_launch's
     line; the world server exits 75 when CARLA went away or hung);
-  - the SSv2 scenario (just carla::scenario) is still running.
+  - the SSv2 scenario (just carla scenario) is still running.
 
 The first time one fails it writes one line, every failure seen at that
 check joined by "; ", to --out (written to a temporary name, then renamed,

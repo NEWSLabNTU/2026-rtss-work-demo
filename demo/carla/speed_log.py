@@ -2,7 +2,7 @@
 """Read-only: the ego's speed as the vehicle reports it to Autoware (acb_bridge's
 /vehicle/status/velocity_status), one JSON line per message batch, with wall and ROS stamps.
 For the peak speed of each act (the spec-physics overshoot check). Runs on the ego's domain
-(rmw_zenoh_cpp 10 through the laptop's router, as `just carla::probe`).
+(rmw_zenoh_cpp 10 through the laptop's router, as `just carla probe`).
 
 Usage: speed_log.py <out.jsonl> [--every 0.25]
 """

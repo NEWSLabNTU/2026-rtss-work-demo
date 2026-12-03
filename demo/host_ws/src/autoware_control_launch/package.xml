@@ -15,7 +15,7 @@
   <author email="satoshi.ota@tier4.jp">Satoshi Ota</author>
 
   <!-- aw-2.1: overlay-shadow of Autoware 2.1.0's autoware_control_launch (0.53.0); see
-       CMakeLists.txt. Built only for AUTOWARE_VERSION=2.1.0 (just l3::host-ws). -->
+       CMakeLists.txt. Built only for AUTOWARE_VERSION=2.1.0 (just l3 host-ws). -->
   <buildtool_depend>ament_cmake</buildtool_depend>
 
   <exec_depend>autoware_agnocast_wrapper</exec_depend>

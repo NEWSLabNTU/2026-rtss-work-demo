@@ -181,7 +181,7 @@ Against W12's outputs only the timestamps, the contract line numbers of the
 `settle-derived` lines and three `derivable-min-rate` infos moved: W8a removed
 the handler's gear, turn-indicator and emergency-holding publishers.
 phase8-W30 regenerated all three with the pinned release, play_launch 0.13.0
-from the package index (`build/l3-ci/play_launch-0.13.0`, as `just eval::contract-check`
+from the package index (`build/l3-ci/play_launch-0.13.0`, as `just eval contract-check`
 installs it), under `env -i` with /opt/ros/humble and /opt/autoware/1.5.0
 sourced, after the board budget: the handler's hop 206 ms, `driver_exit`
 149 ms, island.tor 226 ms. The path-exclusion note now names `call_mrm`,

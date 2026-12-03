@@ -7,7 +7,7 @@ cmake_minimum_required(VERSION 3.14)
 #   launch-2.1.0/system.launch.xml  Autoware 2.1.0 (no service_log_checker; the
 #                                   aggregator's and hazard_status_converter's 2.1.0
 #                                   parameters)
-# AUTOWARE_RELEASE (just l3::host-ws passes -DAUTOWARE_RELEASE=<AUTOWARE_VERSION>) picks
+# AUTOWARE_RELEASE (just l3 host-ws passes -DAUTOWARE_RELEASE=<AUTOWARE_VERSION>) picks
 # one; unset (the L3 image's build), it is 2.1.0 when autoware_control_config (2.x only)
 # is found, else 1.5.0.
 project(tier4_system_launch)

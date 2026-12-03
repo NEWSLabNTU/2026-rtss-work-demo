@@ -7,7 +7,7 @@ cmake_minimum_required(VERSION 3.14)
 # /system/emergency/hazard_lights_cmd_restamped), as ../tier4_control_launch does on 1.5.0
 # (phase9-W9). The whole launch/ is copied because find-pkg-share resolves to this
 # package's share, so every file the package's launch files include must be here.
-# Built only against 2.1.0 (just l3::host-ws skips it for 1.5.0).
+# Built only against 2.1.0 (just l3 host-ws skips it for 1.5.0).
 project(autoware_control_launch)
 find_package(ament_cmake REQUIRED)
 install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})

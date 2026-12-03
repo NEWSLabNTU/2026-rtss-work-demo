@@ -3,7 +3,7 @@
 in both frames (CARLA's, and the Autoware map's: x, -y, -yaw; Town01 has no map_origin.yaml,
 so no offset). One JSON line per vehicle per sample, plus one per sample with the count.
 
-`just carla::actors` runs it on the laptop. It spawns nothing, applies nothing, and never
+`just carla actors` runs it on the laptop. It spawns nothing, applies nothing, and never
 touches the world's settings: CARLA runs synchronous under scensim's world server, so this
 waits for the server's ticks (wait_for_tick) and reads each sample from that tick's snapshot.
 A client that has seen no tick yet reads an empty actor list, which is why a bare

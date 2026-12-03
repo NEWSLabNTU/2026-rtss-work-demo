@@ -6,10 +6,10 @@
 # there by 6998300c), so it is pinned to that commit and checked by sha256.
 # Idempotent: files already present with the right hash are kept.
 #
-#   demo/fetch-map.sh            # or: just l3::map
+#   demo/fetch-map.sh            # or: just l3 map
 #   MAP_DIR=<dir> demo/fetch-map.sh
 #
-# Users: just/l3.just (l3::container, the host run) and the L3
+# Users: just/l3.just (just l3 container, the host run) and the L3
 # container build (COPY demo/map/sample-map-planning/).
 set -euo pipefail
 cd "$(dirname "$0")/.."

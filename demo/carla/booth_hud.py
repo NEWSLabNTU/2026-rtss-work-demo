@@ -1,4 +1,4 @@
-"""The chase view's HUD for a booth visitor (`just carla::view`): what the car and the
+"""The chase view's HUD for a booth visitor (`just carla view`): what the car and the
 island are doing, drawn over the camera with pygame.
 
   banner   one line, large, across the top: AUTONOMOUS / OUT OF ODD / TAKEOVER REQUESTED

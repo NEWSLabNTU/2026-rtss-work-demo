@@ -47,7 +47,7 @@ case "$AUTOWARE_VERSION" in
   *) echo "setup: AUTOWARE_VERSION is 1.5.0 or 2.1.0, not $AUTOWARE_VERSION" >&2; exit 1 ;;
 esac
 AUTOWARE_PKG=autoware-full-${AUTOWARE_VERSION//./-}
-# just l3::host-ws's overlay for this release (just/common.just L3_HOST_WS)
+# just l3 host-ws's overlay for this release (just/common.just L3_HOST_WS)
 HOST_WS_DIR=build/l3-host-ws; [ "$AUTOWARE_VERSION" = 1.5.0 ] || HOST_WS_DIR=build/l3-host-ws-$AUTOWARE_VERSION
 # rmw_zenoh_cpp + zenoh_cpp_vendor: 0.1.11 from ROS main, held. It bundles
 # zenohc 1.10.1, the same zenoh as nano-ros's zenoh-pico (protocol 0x09), and
@@ -278,7 +278,7 @@ run_play_launch() {
 # Autoware 2.1.0's fix overlay: scensim's four 1.5.0 fixes (pose_instability_detector's
 # empty twist range, blind_spot right turns, NDT step reversal, localization_util pop_old)
 # ported to universe 0.53.0 / core 1.10.0, on branches of the NEWSLabNTU forks.
-# carla::ego-orin sources it on 2.1.0 (AW_FIX_OVERLAY, default ~/aw21-fixes/install).
+# just carla ego-orin sources it on 2.1.0 (AW_FIX_OVERLAY, default ~/aw21-fixes/install).
 AW21_FIXES="$HOME/aw21-fixes"
 step autoware-fixes "orin" "Autoware 2.1.0 fix overlay in ~/aw21-fixes (4 packages from NEWSLabNTU forks, ~6 min build)"
 check_autoware_fixes() {
@@ -363,16 +363,16 @@ step zephyr "orin" "Zephyr 4.4 workspace + SDK + hal_nxp in ~/.nros (island: jus
 check_zephyr() { [ -d "$HOME/.nros/workspaces/zephyr/4.4/modules/hal/nxp/.git" ] && [ -d "$HOME/.nros/workspaces/zephyr/4.4/zephyr" ]; }
 run_zephyr() { "$ISLAND/scripts/ienv.sh" 'just board-setup'; }
 
-step rclcpp-patch "orin" "patched librclcpp for the native ego (just carla::rclcpp)"
+step rclcpp-patch "orin" "patched librclcpp for the native ego (just carla rclcpp)"
 check_rclcpp_patch() { [ -f "$REPO/build/l3-host-rclcpp/install/rclcpp/lib/librclcpp.so" ]; }
-run_rclcpp_patch() { (cd "$REPO" && just carla::rclcpp); }
+run_rclcpp_patch() { (cd "$REPO" && just carla rclcpp); }
 
-step host-ws "orin laptop" "demo overlay + takeover_demo (just l3::host-ws; _carla-env needs it on both)"
+step host-ws "orin laptop" "demo overlay + takeover_demo (just l3 host-ws; _carla-env needs it on both)"
 check_host_ws() { [ -f "$REPO/$HOST_WS_DIR/install/setup.bash" ]; }
-run_host_ws() { (cd "$REPO" && AUTOWARE_VERSION=$AUTOWARE_VERSION just l3::host-ws); }
+run_host_ws() { (cd "$REPO" && AUTOWARE_VERSION=$AUTOWARE_VERSION just l3 host-ws); }
 
 step scensim "laptop" "scensim $SCENSIM_REF at ~/scensim: just setup, build, download-maps"
-check_scensim() { (cd "$REPO" && CARLA_VERSION=0.9.16 just carla::check >/dev/null 2>&1) || \
+check_scensim() { (cd "$REPO" && CARLA_VERSION=0.9.16 just carla check >/dev/null 2>&1) || \
   { [ -f "$SCENSIM_DIR/install/scensim_launch/share/scensim_launch/launch/carla.launch.xml" ] && [ -f "$SCENSIM_DIR/data/carla-autoware-bridge/Town01/lanelet2_map.osm" ]; }; }
 run_scensim() {
   [ -d "$SCENSIM_DIR/.git" ] || git clone "$SCENSIM_REPO" "$SCENSIM_DIR"
@@ -384,11 +384,11 @@ run_scensim() {
   (cd "$SCENSIM_DIR" && just setup && just build && just download-maps)
 }
 
-# The Orin runs only the Autoware half of scensim's ego (just carla::ego-orin): the
+# The Orin runs only the Autoware half of scensim's ego (just carla ego-orin): the
 # profile and vehicle packages, scensim's Autoware fix overlay, and a copy of the
 # laptop's Town01 map. acb_bridge and the CARLA crates have no arm64 build.
 # Built over Autoware 1.5.0 whatever AUTOWARE_VERSION says: the profile packages are launch
-# files and scripts and serve 2.1.0 too (autoware_release:=2.1.0; carla::ego-orin then
+# files and scripts and serve 2.1.0 too (autoware_release:=2.1.0; just carla ego-orin then
 # sources only their local_setup.bash), and scensim's fix overlay exists for 1.5.0 only.
 # CARLA 1.0's body has its own Autoware vehicle model, tesla_model3_carla_1_0 (scensim
 # after v0.2.1): its packages are added when the checkout has them.
@@ -438,7 +438,7 @@ run_autoware_data() { "$SCENSIM_DIR/install/autoware_sim_profile/lib/autoware_si
 ENGINES_REPO=NEWSLabNTU/2026-rtss-work-demo
 ENGINES_TAG="engines-orin-jp62-aw$AUTOWARE_VERSION"
 # data_path: 1.5.0 ~/autoware_data (step autoware-data), 2.x ~/autoware_data/ml_models (the
-# downloader's default); AUTOWARE_DATA overrides, as for just carla::ego-orin.
+# downloader's default); AUTOWARE_DATA overrides, as for just carla ego-orin.
 if [ "$AUTOWARE_VERSION" = 1.5.0 ]; then ENGINES_DATA="${AUTOWARE_DATA:-$HOME/autoware_data}"
 else ENGINES_DATA="${AUTOWARE_DATA:-$HOME/autoware_data/ml_models}"; fi
 ENGINES_CACHE="$HOME/.cache/rtss-setup/$ENGINES_TAG"
@@ -553,8 +553,8 @@ run_scensim_carla10() {
 
 step carla10-view "laptop" "the CARLA 1.0 client venv for the chase view and the probe (build/carla-view-venv-1.0)"
 check_carla10_view() { "$REPO/build/carla-view-venv-1.0/bin/python" -c 'import carla, pygame, numpy, zmq' 2>/dev/null; }
-# carla::view makes it on first use; --help leaves before any CARLA connection
-run_carla10_view() { (cd "$REPO" && CARLA_VERSION=1.0 just carla::view --help >/dev/null); }
+# just carla view makes it on first use; --help leaves before any CARLA connection
+run_carla10_view() { (cd "$REPO" && CARLA_VERSION=1.0 just carla view --help >/dev/null); }
 
 # ---- driver -------------------------------------------------------------------
 fn() { echo "${1}_${2//-/_}"; }
