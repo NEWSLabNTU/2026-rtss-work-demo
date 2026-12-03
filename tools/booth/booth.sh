@@ -38,6 +38,14 @@ DISPLAY_LAPTOP="${BOOTH_DISPLAY_LAPTOP:-:1}"
 # (IslandOddPolygon, IslandOddMaxSpeed); without one it bounds the speed only.
 BOOTH_XOSC="${BOOTH_XOSC:-demo/carla/scenarios/town01_island_takeover.xosc}"
 ACT_PORT="${BOOTH_ACT_PORT:-7470}"
+# BOOTH_PROFILE=carla10: the CARLA 1.0 + Autoware 2.1.0 demo (proof run 2026-12-03) in one
+# switch; each variable set by hand still wins. Unset: CARLA 0.9.16 + Autoware 1.5.0.
+if [ "${BOOTH_PROFILE:-}" = carla10 ]; then
+  export CARLA_VERSION="${CARLA_VERSION:-1.0}" AUTOWARE_VERSION="${AUTOWARE_VERSION:-2.1.0}" \
+         VEHICLE_MODEL="${VEHICLE_MODEL:-tesla_model3_carla_1_0}" ORIN_SCENSIM_DIR="${ORIN_SCENSIM_DIR:-$HOME/scensim-main}"
+elif [ -n "${BOOTH_PROFILE:-}" ]; then
+  echo "booth: unknown BOOTH_PROFILE '$BOOTH_PROFILE' (carla10, or unset)" >&2; exit 2
+fi
 # Laptop-side settings passed to its units (unset: the defaults): LIDAR_CHANNELS (carla::acb),
 # CARLA_HOST and WORLD_BIND (CARLA as a service, scensim issue 261), LAPTOP_SCENSIM_DIR
 # (the laptop's SCENSIM_DIR, e.g. a scensim with world.bind; the Orin's stays as it is).

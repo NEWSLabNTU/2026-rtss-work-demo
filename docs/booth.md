@@ -82,3 +82,29 @@ git clone https://github.com/NEWSLabNTU/2026-rtss-work-demo.git && cd 2026-rtss-
 
 The Orin also needs the laptop reachable (`ssh user@192.168.71.1` with a key) for the map copy
 and for `booth-*`. Flash the board once: `just booth::island-flash`.
+
+## The CARLA 1.0 + Autoware 2.1.0 demo
+
+```sh
+BOOTH_PROFILE=carla10 just booth::up          # CARLA 1.0 (Medium) + Autoware 2.1.0
+BOOTH_PROFILE=carla10 just booth::scenario    # each act, as above
+just booth::down
+```
+
+`BOOTH_PROFILE=carla10` sets `CARLA_VERSION=1.0`, `AUTOWARE_VERSION=2.1.0`,
+`VEHICLE_MODEL=tesla_model3_carla_1_0` (CARLA 1.0's body) and `ORIN_SCENSIM_DIR=~/scensim-main`;
+any of them set by hand wins. Unset, the booth is CARLA 0.9.16 + Autoware 1.5.0.
+All three acts and a proof run pass on it (2026-12-03, `build/proof/1203-c10-aw21/`).
+
+What it needs beyond the default booth:
+- Orin: `./setup.sh --run scensim-main` (scensim main in ~/scensim-main: the 1.0 vehicle model),
+  `autoware-fixes` (2.1.0's fix overlay), `autoware-engines` (CenterPoint's TensorRT engines).
+- Laptop: CARLA 1.0 + AdditionalMaps in ~/carla-1.0 and scensim main built with
+  `--features carla-10` in ~/scensim-carla10 (see demo/carla/README.md, "CARLA 1.0").
+- GPU: CARLA 1.0 runs alone on the laptop's 8 GB (Medium 6.2 GB steady, 6.7 GB peak),
+  booted straight into Town01_Opt (carla::server writes the per-user Engine.ini each start).
+- LiDAR: 64 channels on 1.0 (128 misses the 50 ms step at p95; CenterPoint still finds a
+  parked car at ~41 m in the tracker; tools/eval/detect_log.py, build/perception/).
+
+Perception (both profiles): CenterPoint is the LiDAR detector when its engine exists
+(`LIDAR_DETECTION_MODEL=clustering` for the old one).

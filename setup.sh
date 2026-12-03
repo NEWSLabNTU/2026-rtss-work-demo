@@ -397,6 +397,17 @@ run_scensim_orin() {
   rsync -aL "user@$LAPTOP_IP:scensim/$SCENSIM_MAP/" "$SCENSIM_DIR/$SCENSIM_MAP/"
 }
 
+# The CARLA 1.0 + Autoware 2.1.0 demo (booth.sh BOOTH_PROFILE=carla10) needs scensim after
+# v0.2.1 on the Orin too: CARLA 1.0's vehicle model (tesla_model3_carla_1_0) and the profile,
+# in ~/scensim-main beside the booth's ~/scensim. Same build as scensim-orin, another dir/ref.
+SCENSIM_MAIN_DIR="$HOME/scensim-main" SCENSIM_MAIN_REF="${SCENSIM_MAIN_REF:-3294cddc}"
+step scensim-main "orin" "scensim $SCENSIM_MAIN_REF in ~/scensim-main (CARLA 1.0's vehicle model; BOOTH_PROFILE=carla10)"
+check_scensim_main() {
+  [ -f "$SCENSIM_MAIN_DIR/install/tesla_model3_carla_1_0_description/share/tesla_model3_carla_1_0_description/config/vehicle_info.param.yaml" ] &&
+  SCENSIM_DIR="$SCENSIM_MAIN_DIR" check_scensim_orin
+}
+run_scensim_main() { SCENSIM_DIR="$SCENSIM_MAIN_DIR" SCENSIM_REF="$SCENSIM_MAIN_REF" run_scensim_orin; }
+
 step autoware-data "orin" "~/autoware_data: Autoware 1.5.0's packaged models mirrored writable (TensorRT engines land there)"
 check_autoware_data() { [ -d "$HOME/autoware_data/lidar_centerpoint" ]; }
 run_autoware_data() { "$SCENSIM_DIR/install/autoware_sim_profile/lib/autoware_sim_profile/setup_autoware_data" /opt/autoware/1.5.0/data "$HOME/autoware_data"; }
