@@ -84,6 +84,18 @@ just booth hpc-restore               # SIGCONT it; the island stays latched unti
 The next `just booth scenario` resets the board, and `just booth down` resumes the gate before
 it stops it.
 
+### L4 acts: the main computer lost (S1), the planner stuck (S3b)
+
+```sh
+just booth scenario demo/carla/scenarios/town01_island_hpc_lost.xosc        # S1
+just booth scenario demo/carla/scenarios/town01_island_planner_stuck.xosc   # S3b
+```
+
+No driver to ask. S1 freezes all of Autoware and its heartbeat; S3b freezes only the planner,
+while the heartbeat lives on. Either way the island notices by itself and takes an emergency
+stop, and the laptop's command gate passes the island's commands to the car. One act per
+`booth up`. Design, faults by hand (`just booth fault ...`) and timing: docs/l4-scenarios.md.
+
 ## Profiles
 
 ```sh
