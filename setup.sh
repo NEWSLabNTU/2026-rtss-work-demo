@@ -372,7 +372,7 @@ check_host_ws() { [ -f "$REPO/$HOST_WS_DIR/install/setup.bash" ]; }
 run_host_ws() { (cd "$REPO" && AUTOWARE_VERSION=$AUTOWARE_VERSION just l3::host-ws); }
 
 step scensim "laptop" "scensim $SCENSIM_REF at ~/scensim: just setup, build, download-maps"
-check_scensim() { (cd "$REPO" && just carla::check >/dev/null 2>&1) || \
+check_scensim() { (cd "$REPO" && CARLA_VERSION=0.9.16 just carla::check >/dev/null 2>&1) || \
   { [ -f "$SCENSIM_DIR/install/scensim_launch/share/scensim_launch/launch/carla.launch.xml" ] && [ -f "$SCENSIM_DIR/data/carla-autoware-bridge/Town01/lanelet2_map.osm" ]; }; }
 run_scensim() {
   [ -d "$SCENSIM_DIR/.git" ] || git clone "$SCENSIM_REPO" "$SCENSIM_DIR"

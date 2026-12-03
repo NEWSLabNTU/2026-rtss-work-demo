@@ -614,11 +614,13 @@ needs an aarch64 build of those for the Orin (no CARLA client library needed).
 
 ## CARLA 1.0
 
-`CARLA_VERSION=1.0` switches the laptop's recipes to CARLA 1.0 (UE 5.8); unset, or `0.9.16`,
-they run as before. The booth passes it to the laptop's units, with `VEHICLE_MODEL`,
-`LAPTOP_SCENSIM_DIR` and `LIDAR_CHANNELS`.
+CARLA 1.0 (UE 5.8) with Autoware 2.1.0 is the demo's platform: `CARLA_VERSION` defaults to
+`1.0` (empty counts as unset). `CARLA_VERSION=0.9.16` runs the legacy platform (CARLA 0.9.16,
+scensim v0.2.1, with Autoware 1.5.0), as the booth did before. The booth passes it to the
+laptop's units, with `VEHICLE_MODEL` (default: the CARLA's body), `LAPTOP_SCENSIM_DIR` and
+`LIDAR_CHANNELS`. `carla::check` checks the scensim pin of the chosen CARLA (1.0: 3294cddc).
 
-| Recipe | 0.9.16 (default) | 1.0 |
+| Recipe | 0.9.16 (legacy) | 1.0 (default) |
 |---|---|---|
 | `carla::server` | `~/carla-0.9.16`, Epic, Town01 | `CARLA10_DIR` (`~/carla-1.0`, with the AdditionalMaps pack), `CARLA_QUALITY` (default Medium), booted in Town01_Opt |
 | `carla::sim` | `SCENSIM_DIR` (`../scensim`, v0.2.1), `vehicle_physics:=none` | `SCENSIM_DIR` default `~/scensim-carla10` (scensim main, its CARLA crates built with `carla-10`), the spec's physics |

@@ -10,7 +10,7 @@
 # the two meet over the relay's TCP socket (5560).
 #
 #   just carla::check               0. the scensim checkout is SCENSIM_REF, built, Town01 there
-#   just carla::server              1. CARLA 0.9.16 offscreen (blocks)
+#   just carla::server              1. CARLA (1.0, or CARLA_VERSION=0.9.16) offscreen (blocks)
 #   just l3::router                 2. the stock zenoh router, 7447 (blocks)
 #   just carla::sim                 3. world server + bridge + agent relay, Cyclone domain 9 (blocks)
 #   just carla::ego                 4. the ego on zenoh, domain 10 (blocks; wait for Startup complete)
@@ -58,18 +58,22 @@
 set working-directory := '..'
 import 'common.just'
 
-# The scensim release the demo runs on: a checkout of NEWSLabNTU/scensim at this
-# tag, built (`just build` there) with its maps (`just download-maps`).
-# `just carla::check` verifies it.
-SCENSIM_REF := "v0.2.1"
-SCENSIM_SHA := "72939722844ac0811959bbbf85f360a119944427"
-# The scensim checkout; default: a sibling `scensim` of this repo. CSB_DIR, the
-# old name, is still read when SCENSIM_DIR is not set.
-# CARLA_VERSION: 0.9.16 (the booth's, default) or 1.0 (the CARLA 1.0 profile: CARLA10_DIR,
-# a scensim tree built with carla-10 (default ~/scensim-carla10), the 1.0 body
-# tesla_model3_carla_1_0 and its catalog, the spec's physics, a 64-channel top lidar, quality
-# CARLA_QUALITY (default Medium), booted straight into Town01_Opt). README, "CARLA 1.0".
-CARLA_VERSION := env("CARLA_VERSION", "0.9.16")
+# CARLA_VERSION: 1.0, the demo's platform (default; with Autoware 2.1.0): CARLA10_DIR, a
+# scensim main tree built with carla-10 (default ~/scensim-carla10, on both hosts), the 1.0
+# body tesla_model3_carla_1_0 and its catalog, the spec's physics, a 64-channel top lidar,
+# quality CARLA_QUALITY (default Medium), booted straight into Town01_Opt. README, "CARLA 1.0".
+# 0.9.16, the legacy platform (with Autoware 1.5.0): CARLA_DIR, scensim v0.2.1 in a sibling
+# `scensim` of this repo, tesla_model3 on CARLA's blueprint physics, Town01.
+CARLA_VERSION := if env("CARLA_VERSION", "") == "" { "1.0" } else { env("CARLA_VERSION") }  # empty = unset
+# The scensim the demo runs on, per CARLA: a checkout of NEWSLabNTU/scensim at this ref, built
+# (`just build` there; for 1.0 its CARLA crates again with carla-10, setup.sh scensim-carla10)
+# with its maps. `just carla::check` verifies it.
+SCENSIM_REF := if CARLA_VERSION == "1.0" { "3294cddc" } else { "v0.2.1" }
+SCENSIM_SHA := if CARLA_VERSION == "1.0" { "3294cddc517c85b518dc7aa0aa05d44ccab8f48d" } else { "72939722844ac0811959bbbf85f360a119944427" }
+# The Autoware vehicle model of the CARLA's body: tesla_model3_carla_1_0 on 1.0 (wheel base
+# 2.876 m, the spec's physics), tesla_model3 on 0.9.16. VEHICLE_MODEL overrides it.
+VEHICLE_MODEL := env("VEHICLE_MODEL", if CARLA_VERSION == "1.0" { "tesla_model3_carla_1_0" } else { "tesla_model3" })
+# The scensim checkout (SCENSIM_DIR, or CSB_DIR, the old name).
 SCENSIM_DIR := env("SCENSIM_DIR", env("CSB_DIR", if CARLA_VERSION == "1.0" { home_directory() / "scensim-carla10" } else { parent_directory(justfile_directory()) / "scensim" }))
 CARLA_DIR := env("CARLA_DIR", home_directory() + "/carla-0.9.16")
 CARLA10_DIR := env("CARLA10_DIR", home_directory() + "/carla-1.0")
@@ -90,7 +94,11 @@ check:
         echo "carla::check: a CARLA submodule is missing or off its pin: git -C $d submodule update --init --recursive (README, From source)" >&2; bad=1; fi
     [ -f "$d/install/scensim_launch/share/scensim_launch/launch/carla.launch.xml" ] || { echo "carla::check: $d is not built: just build there" >&2; bad=1; }
     [ -f "$d/data/carla-autoware-bridge/Town01/lanelet2_map.osm" ] || { echo "carla::check: no Town01 map in $d/data: just download-maps there" >&2; bad=1; }
-    [ -x "{{CARLA_DIR}}/CarlaUE4.sh" ] || { echo "carla::check: no CARLA 0.9.16 at {{CARLA_DIR}} (set CARLA_DIR)" >&2; bad=1; }
+    if [ "{{CARLA_VERSION}}" = 1.0 ]; then
+        [ -x "{{CARLA10_DIR}}/CarlaUnreal.sh" ] || { echo "carla::check: no CARLA 1.0 at {{CARLA10_DIR}} (set CARLA10_DIR; setup.sh carla10)" >&2; bad=1; }
+    else
+        [ -x "{{CARLA_DIR}}/CarlaUE4.sh" ] || { echo "carla::check: no CARLA 0.9.16 at {{CARLA_DIR}} (set CARLA_DIR)" >&2; bad=1; }
+    fi
     [ "$bad" = 0 ] && echo "carla::check: ok"
     exit $bad
 
@@ -176,7 +184,7 @@ ego-orin *args="":
     # VEHICLE_MODEL: tesla_model3 (CARLA 0.9.16's body) or tesla_model3_carla_1_0 (CARLA
     # 1.0's, wheel base 2.876 m; scensim after v0.2.1, e.g. SCENSIM_DIR=~/scensim-main).
     # The sensor kit is the same for both.
-    args="map_path:=$map vehicle_model:=${VEHICLE_MODEL:-tesla_model3} sensor_model:=tesla_model3_sensor_kit"
+    args="map_path:=$map vehicle_model:={{VEHICLE_MODEL}} sensor_model:=tesla_model3_sensor_kit"
     args+=" use_sim_time:=true traffic_light_fusion_only:=true publish_ground_truth_objects:=false rviz:=false"
     # The profile's release switch (1.5.0 or 2.1.0: its own components or upstream 2.x's).
     # 2.1.0 ships no packaged models: its data_path is its own (AUTOWARE_DATA, default
@@ -231,10 +239,10 @@ ego-orin *args="":
             autoware_sim_profile autoware.launch.xml $args"
 
 # RViz for the two-host ego on the Orin's display (VNC_DISPLAY, default :1; blocks). two-host
-# The CARLA car's vehicle_info (VEHICLE_MODEL, default tesla_model3), sim time from acb's /clock.
+# The CARLA car's vehicle_info (VEHICLE_MODEL, the CARLA's body by default), sim time from acb's /clock.
 rviz config="demo/carla/rviz/booth.rviz":
     #!/usr/bin/env bash
-    vm="${VEHICLE_MODEL:-tesla_model3}"
+    vm="{{VEHICLE_MODEL}}"
     vi="{{SCENSIM_DIR}}/install/${vm}_description/share/${vm}_description/config/vehicle_info.param.yaml"
     [ -f "$vi" ] || { echo "carla::rviz: no $vi (setup.sh --run scensim-orin)" >&2; exit 1; }
     DISPLAY="{{VNC_DISPLAY}}" just l3::_host "source demo/l3/container/bin/l3-env; exec bash demo/carla/rviz/booth-rviz.sh {{config}} $vi"
@@ -362,7 +370,7 @@ acb *args="":
     # LIDAR_CHANNELS (1-128; unset or 128 = the spec's 128): a lighter top lidar, for CARLA 1.0
     # at Low on the 8 GB GPU. acb_bridge gets a derived copy of the car's carla_sensors.yaml
     # (same spec_hash; points per second scale with the channels): demo/carla/lidar_variant.py.
-    # CARLA_VERSION=1.0: the 1.0 body (VEHICLE_MODEL default tesla_model3_carla_1_0) on the
+    # CARLA_VERSION=1.0: the 1.0 body (VEHICLE_MODEL, default tesla_model3_carla_1_0) on the
     # spec's physics, which the world server applies and acb verifies (carla_physics names
     # generated/tesla_model3/carla_physics.yaml; a carla-10 build reads its _1.0 sibling); its
     # pedal maps and spec_hash from <model>_description; the sensors are the spec's (one set
@@ -370,7 +378,7 @@ acb *args="":
     # (1.0 at 20 Hz: 128 ch leaves no tick margin on this laptop, 64 ch ~22 ms).
     extra="carla_port:=${CARLA_PORT:-2000}"
     if [ "{{CARLA_VERSION}}" = 1.0 ]; then
-        vm="${VEHICLE_MODEL:-tesla_model3_carla_1_0}"
+        vm="{{VEHICLE_MODEL}}"
         d="{{SCENSIM_DIR}}/install/${vm}_description/share/${vm}_description/config"
         [ -f "$d/spec_hash.yaml" ] || { echo "carla::acb: no ${vm}_description in {{SCENSIM_DIR}} (a scensim built with carla-10)" >&2; exit 1; }
         spec="{{SCENSIM_DIR}}/install/sim_vehicle_spec/share/sim_vehicle_spec/generated/tesla_model3"
