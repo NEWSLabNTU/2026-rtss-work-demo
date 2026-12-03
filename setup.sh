@@ -7,7 +7,8 @@
 #   orin    Autoware 1.5.0 ego, rmw_zenohd :7447, the island gateway (serial),
 #           takeover nodes, the MR-CANHUBK344 (pyocd flash, ttyUSB0 link).
 #   laptop  CARLA 0.9.16, scensim scenario side (Cyclone domain 9), acb_bridge
-#           + acb_agent (rmw_zenoh domain 10 against the Orin's router).
+#           + acb_agent (rmw_zenoh domain 10 against the Orin's router); and beside
+#           them CARLA 1.0 + a scensim built for it (BOOTH_PROFILE=carla10).
 #
 #   ./setup.sh                    status of every step for this host
 #   ./setup.sh --list             every step, its roles, what it does
@@ -61,6 +62,23 @@ CARLA_URL=https://carla-releases.s3.us-east-005.backblazeb2.com/Linux/CARLA_0.9.
 CARLA_SIZE=8346095504
 CARLA_SHA256=09e3ebb28df17962f0c997e66f4b914ad5ea6f1d6a6dbbf13c9f87eb38346d57  # a lab download, size = server Content-Length; CARLA publishes none
 CARLA_DIR="${CARLA_DIR:-$HOME/carla-0.9.16}"
+# CARLA 1.0 (UE 5.8; the CARLA 1.0 + Autoware 2.1.0 demo, BOOTH_PROFILE=carla10) beside
+# 0.9.16: the server and the AdditionalMaps pack (Town01_Opt), CARLA's own release links.
+# Sizes = server Content-Length; sha256 of a lab download (CARLA publishes none).
+CARLA10_DIR="${CARLA10_DIR:-$HOME/carla-1.0}"
+CARLA10_URL=https://downloads.carlasim.com/Linux/CARLA_1.0.tar.gz
+CARLA10_SIZE=14097432298
+CARLA10_SHA256=01581e8c6ef48b10094ed564129c74028ba65c10f7cd048da78d8e022881be0c
+CARLA10_MAPS_URL=https://downloads.carlasim.com/Linux/AdditionalMaps_1.0.tar.gz
+CARLA10_MAPS_SIZE=6830970279
+CARLA10_MAPS_SHA256=5ecf56da4652c664aa9fc2a0bdd21ee0bcb931a84d4f7175559af36234ae55a4
+# scensim for CARLA 1.0 on the laptop: main (the Orin's scensim-main ref), its CARLA crates
+# built with carla-10, in ~/scensim-carla10 beside the booth's ~/scensim (v0.2.1, 0.9.16).
+SCENSIM10_DIR="${SCENSIM10_DIR:-$HOME/scensim-carla10}"
+SCENSIM10_REF="${SCENSIM10_REF:-3294cddc}"
+# main needs colcon-cargo-ros2 >= 0.5.5 (its issue 187), v0.2.1's tree builds with the 0.5.4 in
+# ~/.local: 0.5.5 goes to a user base of its own, used only for this tree's builds.
+SCENSIM10_PYBASE="$HOME/.local-scensim-carla10"
 # The direct Ethernet link between the two hosts.
 LAPTOP_IP=192.168.71.1
 ORIN_IP=192.168.71.2
@@ -471,6 +489,64 @@ run_carla() {
   carla_wheel
 }
 carla_wheel() { python3 -c 'import carla' 2>/dev/null || python3 -m pip install --user -q "$CARLA_DIR"/PythonAPI/carla/dist/carla-0.9.16-cp310-cp310-manylinux_2_31_x86_64.whl; }
+
+step carla10 "laptop" "CARLA 1.0 + the AdditionalMaps pack (Town01_Opt) at $CARLA10_DIR (~21 GB download, 22 GB)"
+# The marker is written only after a full, verified unpack and the pack's install.
+check_carla10() { [ -x "$CARLA10_DIR/CarlaUnreal.sh" ] && [ -f "$CARLA10_DIR/.rtss-complete" ] && \
+  [ -f "$CARLA10_DIR/CarlaUnreal/Packs/AdditionalMaps/AdditionalMaps.uplugin" ]; }
+fetch_checked() {  # <url> <file> <size> <sha256>: into ~/.cache/rtss-setup, resumed, verified
+  local dir="$HOME/.cache/rtss-setup"; mkdir -p "$dir"
+  [ "$(stat -c %s "$dir/$2" 2>/dev/null || echo 0)" = "$3" ] || aria2c -x 10 -s 10 -k 1M -c --dir="$dir" --out="$2" "$1"
+  [ "$(stat -c %s "$dir/$2")" = "$3" ] || die "$2 is not $3 bytes"
+  echo "$4  $dir/$2" | sha256sum -c --status || die "$2: sha256 mismatch"
+}
+run_carla10() {
+  local dir="$HOME/.cache/rtss-setup"
+  fetch_checked "$CARLA10_URL" CARLA_1.0.tar.gz "$CARLA10_SIZE" "$CARLA10_SHA256"
+  fetch_checked "$CARLA10_MAPS_URL" AdditionalMaps_1.0.tar.gz "$CARLA10_MAPS_SIZE" "$CARLA10_MAPS_SHA256"
+  rm -rf "$CARLA10_DIR.part"; mkdir -p "$CARLA10_DIR.part"
+  # the tarball has one top directory, Carla-1.0-Linux-Shipping/
+  tar -xzf "$dir/CARLA_1.0.tar.gz" -C "$CARLA10_DIR.part" --strip-components=1
+  # CARLA's own pack tool: verifies the pack against its manifest, installs into CarlaUnreal/Packs/
+  python3 "$CARLA10_DIR.part/Tools/carla_pack.py" install --server "$CARLA10_DIR.part" "$dir/AdditionalMaps_1.0.tar.gz"
+  [ ! -e "$CARLA10_DIR" ] || mv "$CARLA10_DIR" "$CARLA10_DIR.old.$(date +%s)"
+  mv "$CARLA10_DIR.part" "$CARLA10_DIR"
+  echo "$CARLA10_SHA256  CARLA_1.0.tar.gz + $CARLA10_MAPS_SHA256  AdditionalMaps_1.0.tar.gz" > "$CARLA10_DIR/.rtss-complete"
+}
+
+step scensim-carla10 "laptop" "scensim $SCENSIM10_REF at $SCENSIM10_DIR, its CARLA crates built for CARLA 1.0 (carla-10)"
+# After the `scensim` step (its `just setup` installed the dependencies; the Town01 maps are
+# linked from there). Built: both CARLA binaries link libcarla_client 1.0.
+scensim10_bin() { echo "$SCENSIM10_DIR/install/$1/lib/$1/$1"; }
+check_scensim_carla10() {
+  local b; for b in scensim_carla_world acb_bridge; do
+    # grep -c reads to the end: grep -q would stop early, and strings' SIGPIPE fails the pipe (pipefail)
+    [ -e "$(scensim10_bin $b)" ] && strings "$(readlink -f "$(scensim10_bin $b)")" | grep -c 'libcarla_client\.1\.0' >/dev/null || return 1
+  done
+  [ -f "$SCENSIM10_DIR/data/carla-autoware-bridge/Town01/lanelet2_map.osm" ]
+}
+run_scensim_carla10() {
+  [ -d "$SCENSIM10_DIR/.git" ] || git clone "$SCENSIM_REPO" "$SCENSIM10_DIR"
+  git -C "$SCENSIM10_DIR" fetch origin
+  git -C "$SCENSIM10_DIR" -c advice.detachedHead=false checkout "$SCENSIM10_REF"
+  git -C "$SCENSIM10_DIR" submodule update --init --recursive
+  [ -e "$SCENSIM10_DIR/data/carla-autoware-bridge" ] || ln -s "$SCENSIM_DIR/data/carla-autoware-bridge" "$SCENSIM10_DIR/data/carla-autoware-bridge"
+  PYTHONUSERBASE="$SCENSIM10_PYBASE" python3 -m pip install --user -q 'colcon-cargo-ros2>=0.5.5'
+  ( cd "$SCENSIM10_DIR"
+    export PYTHONUSERBASE="$SCENSIM10_PYBASE" PATH="$SCENSIM10_PYBASE/bin:$PATH"
+    unset CARLA_DIR CARLA_VERSION
+    just build      # every package, the CARLA crates with their default (0.9.16)
+    # then the CARLA crates again for 1.0: acb_bridge needs Autoware's messages (tier4_*)
+    set +u; source /opt/ros/$ROS_DISTRO/setup.bash; source /opt/autoware/1.5.0/setup.bash; set -u
+    CMAKE_POLICY_VERSION_MINIMUM=3.5 colcon build --base-paths src --symlink-install \
+      --packages-select scensim_carla_world acb_bridge carla_manual_control carla_pcd_gen \
+      --cargo-args --profile dev-release --no-default-features --features carla-10 )
+}
+
+step carla10-view "laptop" "the CARLA 1.0 client venv for the chase view and the probe (build/carla-view-venv-1.0)"
+check_carla10_view() { "$REPO/build/carla-view-venv-1.0/bin/python" -c 'import carla, pygame, numpy, zmq' 2>/dev/null; }
+# carla::view makes it on first use; --help leaves before any CARLA connection
+run_carla10_view() { (cd "$REPO" && CARLA_VERSION=1.0 just carla::view --help >/dev/null); }
 
 # ---- driver -------------------------------------------------------------------
 fn() { echo "${1}_${2//-/_}"; }
