@@ -1,7 +1,7 @@
 # 2026-rtss-work-demo
 
 The RTSS@Work 2026 demo and its evaluation, around the Autoware safety
-island (NEWSLabNTU/simple-autoware-safety-island). The island itself -- the
+island (NEWSLabNTU/2026-rtss-safety-island). The island itself -- the
 MRM chain on Zephyr, its bringup and contract, the board entries and the
 board tooling -- is the submodule `third-party/safety-island`, pinned to one
 commit; this repo holds what runs around it:

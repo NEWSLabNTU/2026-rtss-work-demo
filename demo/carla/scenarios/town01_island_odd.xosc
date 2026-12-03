@@ -37,7 +37,7 @@
      above: 10 s x 4.17 + 1 s + 8.7 m (4.17 m/s at -1.0 m/s^2) = 55 m, near
      x 185. -->
 <OpenSCENARIO>
-	<FileHeader author="simple-autoware-safety-island" date="2026-10-14T00:00:00+00:00" description="Town01: the ego leaves its ODD road segment; the island raises the takeover request" revMajor="1" revMinor="2" />
+	<FileHeader author="2026-rtss-safety-island" date="2026-10-14T00:00:00+00:00" description="Town01: the ego leaves its ODD road segment; the island raises the takeover request" revMajor="1" revMinor="2" />
 	<ParameterDeclarations>
 		<ParameterDeclaration name="IslandOddPolygon" parameterType="string" value="330.0,-138.0;240.0,-138.0;240.0,-126.0;330.0,-126.0" />
 		<ParameterDeclaration name="IslandOddMaxSpeed" parameterType="double" value="30.0" />

@@ -1,3 +1,3 @@
 [submodule "third-party/safety-island"]
 	path = third-party/safety-island
-	url = https://github.com/NEWSLabNTU/simple-autoware-safety-island.git
+	url = https://github.com/NEWSLabNTU/2026-rtss-safety-island.git

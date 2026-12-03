@@ -12,7 +12,7 @@
 <OpenSCENARIO>
 	<!-- Act a with four parked cars in the opposite lane: the perception test (CenterPoint
      detections against the LiDAR channel count; demo/carla/README.md). -->
-<FileHeader author="simple-autoware-safety-island" date="2026-10-14T00:00:00+00:00" description="Town01: the ego leaves its ODD road segment; the driver takes over and drives on" revMajor="1" revMinor="2" />
+<FileHeader author="2026-rtss-safety-island" date="2026-10-14T00:00:00+00:00" description="Town01: the ego leaves its ODD road segment; the driver takes over and drives on" revMajor="1" revMinor="2" />
 	<ParameterDeclarations>
 		<ParameterDeclaration name="IslandOddPolygon" parameterType="string" value="330.0,-138.0;240.0,-138.0;240.0,-126.0;330.0,-126.0" />
 		<ParameterDeclaration name="IslandOddMaxSpeed" parameterType="double" value="30.0" />

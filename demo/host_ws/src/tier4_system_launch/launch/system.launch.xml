@@ -127,7 +127,7 @@
     </group>
 
     <!-- MRM Operator — DISABLED: the safety island provides the only MRM path
-         (simple-autoware-safety-island phase-2 demo overlay). -->
+         (2026-rtss-safety-island phase-2 demo overlay). -->
 
     <!-- Diagnostic Graph Aggregator -->
     <!-- phase8-W3: the two nodes of the stock
