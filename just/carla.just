@@ -318,6 +318,17 @@ acb *args="":
     rel=127.0.0.1; case "${WORLD_BIND:-}" in ""|0.0.0.0|127.*) ;; *) rel=$WORLD_BIND;; esac
     web=$(( ${SCENSIM_WEB_PORT:-8080} + 2 ))
     if ss -ltn | awk '{print $4}' | grep -qE "[:.]$web$"; then echo "carla::acb: $web is taken (another ego stack?)" >&2; exit 1; fi
+    # LIDAR_CHANNELS (1-128; unset or 128 = the spec's 128): a lighter top lidar, for CARLA 1.0
+    # at Low on the 8 GB GPU. acb_bridge gets a derived copy of the car's carla_sensors.yaml
+    # (same spec_hash; points per second scale with the channels): demo/carla/lidar_variant.py.
+    vcfg=""
+    if [ -n "${LIDAR_CHANNELS:-}" ] && [ "${LIDAR_CHANNELS}" != 128 ]; then
+        base="{{SCENSIM_DIR}}/src/sim_vehicle_spec/generated/tesla_model3/carla_sensors.yaml"
+        vcfg="{{justfile_directory()}}/build/carla_sensors-lidar${LIDAR_CHANNELS}.yaml"
+        mkdir -p "{{justfile_directory()}}/build"
+        python3 "{{justfile_directory()}}/demo/carla/lidar_variant.py" "$base" "$LIDAR_CHANNELS" "$vcfg" | sed 's/^/carla::acb: /' || exit 1
+        vcfg="vehicle_config:=$vcfg"
+    fi
     exec just carla::_env "source /opt/ros/humble/setup.bash && source /opt/autoware/1.5.0/setup.bash >/dev/null 2>&1 && \
         source \"{{SCENSIM_DIR}}/install/setup.bash\" && \
         export RMW_IMPLEMENTATION=\$EGO_RMW_IMPLEMENTATION ROS_DOMAIN_ID=\$EGO_ROS_DOMAIN_ID && unset CYCLONEDDS_URI ROS_LOCALHOST_ONLY && \
@@ -325,7 +336,7 @@ acb *args="":
         exec play_launch launch --disable-diagnostics --web-addr 127.0.0.1:$web \
             --log-dir \"{{SCENSIM_DIR}}/play_log/ego\" \"$PWD/demo/carla/acb-laptop.launch.xml\" map_path:=\"$map\" \
             carla_host:=\"\$CARLA_HOST\" release_notify_endpoint:=tcp://$rel:$(( ${SSV2_PORT:-5555} + 1 )) \
-            release_ack_endpoint:=tcp://$rel:$(( ${SSV2_PORT:-5555} + 2 )) {{args}}"
+            release_ack_endpoint:=tcp://$rel:$(( ${SSV2_PORT:-5555} + 2 )) $vcfg {{args}}"
 
 # The booth's chase view on VIEW_DISPLAY (default :1), full screen: a camera behind the hero
 # with the visitor's HUD (the takeover state and countdown, the island's state with the

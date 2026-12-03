@@ -19,12 +19,15 @@
   <arg name="release_notify_endpoint" default="tcp://127.0.0.1:5556"/>
   <arg name="release_ack_endpoint" default="tcp://127.0.0.1:5557"/>
   <arg name="relay" default="tcp://localhost:5560" description="the scenario's agent relay"/>
+  <!-- acb_bridge's sensor set: the car's generated carla_sensors.yaml, or a derived copy with a
+       lighter top lidar (LIDAR_CHANNELS in `just carla::acb`; demo/carla/lidar_variant.py) -->
+  <arg name="vehicle_config" default="$(find-pkg-share sim_vehicle_spec)/generated/$(var vehicle_model)/carla_sensors.yaml"/>
   <arg name="allow_manual" default="true" description="accept the driver's MANUAL (the takeover acts; README C2)"/>
 
   <include file="$(find-pkg-share acb_bridge)/launch/acb_bridge.launch.xml">
     <!-- traffic lights are fusion-only (V2X from acb), so the traffic light camera is not spawned -->
     <arg name="disabled_sensors" value="camera6/camera_link"/>
-    <arg name="vehicle_config" value="$(find-pkg-share sim_vehicle_spec)/generated/$(var vehicle_model)/carla_sensors.yaml"/>
+    <arg name="vehicle_config" value="$(var vehicle_config)"/>
     <arg name="autoware_spec_hash_file" value="$(find-pkg-share $(var vehicle_model)_description)/config/spec_hash.yaml"/>
     <!-- CARLA's blueprint physics: `just carla::sim` runs scensim with vehicle_physics:=none -->
     <arg name="carla_physics" value="none"/>
