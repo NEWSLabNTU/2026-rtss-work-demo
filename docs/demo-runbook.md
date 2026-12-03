@@ -43,7 +43,7 @@ side adds:
 
 | Thing | Where / check | Notes |
 | --- | --- | --- |
-| rmw_zenoh_cpp 0.1.10 | `dpkg-query -W ros-humble-rmw-zenoh-cpp ros-humble-zenoh-cpp-vendor` -> `0.1.10-1jammy.20260915.*` | from ROS apt **testing**, held (`apt-mark hold`): 0.1.9 loses wakeups (demo/l3/README.md trap 2a). The host runs the stock router, the island gateway and run-board.sh's gate, probe and scenario on it |
+| rmw_zenoh_cpp 0.1.11 | `dpkg-query -W ros-humble-rmw-zenoh-cpp ros-humble-zenoh-cpp-vendor` -> `0.1.11-*` (the version setup.sh pins) | from ROS apt **testing**, held (`apt-mark hold`): 0.1.9 loses wakeups (demo/l3/README.md trap 2a). The host runs the stock router, the island gateway and run-board.sh's gate, probe and scenario on it |
 | Autoware 1.5.0 | `/opt/autoware/1.5.0` | `just l3 host-ws` and `just l3 rviz` build and run against it. Its own `setup.bash` exports the Cyclone RMW and a `CYCLONEDDS_URI` (trap 8); the `l3-*` scripts override both |
 | Docker with BuildKit | `docker buildx version`; your user in `docker` | the Autoware image is 5.3 GB |
 | pyserial | `python3 -c 'import serial'` | `just l3 peer` sets the FTDI low-latency flag with it (else 16 ms per frame) |

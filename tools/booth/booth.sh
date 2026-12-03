@@ -2,9 +2,9 @@
 # The RTSS@Work booth: start, stop and inspect the demo across its three machines,
 # from the AGX Orin.
 #
-#   laptop (192.168.71.1, ssh user@)   CARLA 0.9.16, its router, the scenario side,
+#   laptop (192.168.71.1, ssh user@)   CARLA 1.0 (BOOTH_PROFILE=legacy: 0.9.16), its router, the scenario side,
 #                                      acb_bridge + vehicle agent, the CARLA view
-#   Orin   (192.168.71.2, this host)   the stock router :7447, Autoware 1.5.0,
+#   Orin   (192.168.71.2, this host)   the stock router :7447, Autoware 2.1.0 (legacy: 1.5.0),
 #                                      takeover_demo, RViz, the island gateway
 #   NXP MR-CANHUBK344 (USB on the Orin) the safety island: FT232R zenoh link
 #                                      (ttyUSB0, 921,600) + MCU-LINK (flash, reset)
@@ -151,10 +151,12 @@ island_up() {
 }
 island_down() { stop orin island-gateway; }
 island_flash() {
-  [ -f "$ISLAND/build-board/zephyr/zephyr.elf" ] || (cd "$ISLAND" && scripts/ienv.sh 'just sync && just board-build') || die "board build failed"
+  # the booth image: the gate image plus the island-booth snippet (the LEDs)
+  local elf="$ISLAND/build-board-booth/zephyr/zephyr.elf"
+  [ -f "$elf" ] || (cd "$ISLAND" && scripts/ienv.sh 'just sync && just board-build-booth') || die "board build failed"
   alive orin island-gateway && die "stop the gateway first (booth.sh island-down): nothing may hold the probe or the port"
-  (cd "$ISLAND" && scripts/ienv.sh 'just board-flash') || die "flash failed (a FAULT ACK: pyocd erase -t s32k344 --sector 0x0041a000, then flash again)"
-  say "flashed $(sha256sum "$ISLAND/build-board/zephyr/zephyr.elf" | cut -c1-12); start it with: booth.sh island-up"
+  (cd "$ISLAND" && scripts/ienv.sh 'just BOARD_BUILD_DIR=build-board-booth board-flash') || die "flash failed (a FAULT ACK: pyocd erase -t s32k344 --sector 0x0041a000, then flash again)"
+  say "flashed $(sha256sum "$elf" | cut -c1-12); start it with: booth.sh island-up"
 }
 
 carla_up() {

@@ -1,5 +1,11 @@
 # demo/carla - the island demo on CARLA
 
+> **Platform note (2026-12):** the default is now CARLA 1.0 + scensim main
+> (`~/scensim-carla10`) + Autoware 2.1.0; see the CARLA 1.0 section below and
+> docs/usage.md. Most of this file was written for, and still describes, the
+> legacy profile (`BOOTH_PROFILE=legacy`: CARLA 0.9.16, scensim v0.2.1,
+> Autoware 1.5.0).
+
 Design and plan: `docs/design/carla-island-demo.md` (units C1-C8). Recipes:
 `just/carla.just`. The CARLA side is **scensim v0.2.1**
 (`NEWSLabNTU/scensim`, formerly scenario-world-bridge and before that

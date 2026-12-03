@@ -8,7 +8,7 @@
 #   just island <recipe>    the safety island's own recipes, run in the submodule
 #
 # Each module runs from the repo root (`set working-directory := '..'`) and shares
-# just/common.just. README.md says how to set up and run one board act.
+# just/common.just. docs/setup.md sets the hosts up; docs/usage.md runs the booth.
 
 set default-list
 

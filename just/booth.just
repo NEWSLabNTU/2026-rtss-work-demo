@@ -38,8 +38,8 @@ island-up:
 island-down:
     tools/booth/booth.sh island-down
 
-# Build (if needed) and flash the island gate image onto the board. Asks first.
-[confirm("Flash the island gate image onto the MR-CANHUBK344?")]
+# Build (if needed) and flash the island's booth image (the gate image plus the LEDs). Asks first.
+[confirm("Flash the island booth image onto the MR-CANHUBK344?")]
 island-flash:
     tools/booth/booth.sh island-flash
 
@@ -56,7 +56,7 @@ hpc-loss:
 hpc-restore:
     tools/booth/booth.sh hpc-restore
 
-# The driver takes over, once: what SPACE in `just l3 button` or the board's SW1 sends.
+# The driver takes over, once (the booth's takeover button; the board's SW1 is not wired in the booth).
 takeover:
     tools/booth/booth.sh takeover
 

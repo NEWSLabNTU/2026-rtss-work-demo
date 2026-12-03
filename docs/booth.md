@@ -1,14 +1,14 @@
 # The booth: laptop + AGX Orin + NXP board
 
-Three machines, started and stopped from the **Orin** with `just booth-*`
+Three machines, started and stopped from the **Orin** with `just booth <recipe>`
 (tools/booth/booth.sh). Each part is a systemd user unit `rtss-<part>` on its
 host, so `just booth down` stops everything, logs go to `build/booth/<part>.log` on its host, and nothing
 needs a terminal left open.
 
 | host | runs | units |
 | --- | --- | --- |
-| laptop `192.168.71.1` (x86, RTX 4070) | CARLA 0.9.16, a zenoh router linked to the Orin's, scensim's scenario side (Cyclone domain 9), acb_bridge + vehicle agent, the CARLA view on `:1` | `carla-server router carla-sim acb carla-view` |
-| AGX Orin `192.168.71.2` | the stock zenoh router `:7447`, Autoware 1.5.0 (`just carla ego-orin`), takeover_demo, RViz on `:1`, the island gateway (serial) | `router island-gateway ego takeover rviz act` |
+| laptop `192.168.71.1` (x86, RTX 4070) | CARLA 1.0 (legacy profile: 0.9.16), a zenoh router linked to the Orin's, scensim's scenario side (Cyclone domain 9), acb_bridge + vehicle agent, the CARLA view on `:1` | `carla-server router carla-sim acb carla-view` |
+| AGX Orin `192.168.71.2` | the stock zenoh router `:7447`, Autoware 2.1.0 (legacy profile: 1.5.0; `just carla ego-orin`), takeover_demo, RViz on `:1`, the island gateway (serial) | `router island-gateway ego takeover rviz act` |
 | NXP MR-CANHUBK344 | the safety island (Zephyr + nano-ros), on the zenoh link | (firmware; reset over SWD) |
 
 ## Cables
@@ -40,9 +40,9 @@ Parts alone (each waits for its own readiness):
 ```sh
 just booth island-up / just booth island-down       # gateway + board reset + /mrm_handler on the graph
 just booth autoware-up / just booth autoware-down   # router + Autoware ("Startup complete") + takeover + RViz
-just booth carla-up / just booth carla-down         # laptop: CARLA (2000) + router + just carla sim (5560) + acb (/clock) + view
-just booth island-flash                        # build if needed, flash the gate image (asks first; gateway must be down)
-just booth logs ego -f                         # build/booth/<part>.log on its host (ego, takeover, island-gateway, acb, just carla sim, ...)
+just booth carla-up / just booth carla-down         # laptop: CARLA (2000) + router + carla-sim (5560) + acb (/clock) + view
+just booth island-flash                        # build if needed, flash the booth image with the LEDs (asks first; gateway must be down)
+just booth logs ego -f                         # build/booth/<part>.log on its host (ego, takeover, island-gateway, acb, carla-sim, ...)
 ```
 
 Between scenarios, restart the ego side: one scenario per ego start (scensim G64).
@@ -67,10 +67,10 @@ just booth autoware-down && just booth carla-down && just booth up
 | --- | --- |
 | no `/mrm_handler` after island-up | `just booth logs island-gateway`; board power; nothing else holding `ttyUSB0`. Reflash with `just booth island-flash`. |
 | `no /dev/ttyUSB0` | the FT232R lead on P6; replug; `dmesg | tail` |
-| pyocd: "No available debug probes" | the MCU-LINK lead; the udev rule (`./setup.sh --run udev-mculink`) |
+| pyocd: "No available debug probes" | the MCU-LINK lead; the udev rule (`./setup.sh orin udev-mculink`) |
 | flash fails with a FAULT ACK | `pyocd erase -t s32k344 --sector 0x0041a000`, flash again. Never `pyocd erase --chip`. |
-| no `/clock` | `just booth logs acb`, `just booth logs just carla sim`; the laptop router's link (`ss -tn | grep 192.168.71.2:7447` on the laptop) |
-| Autoware never reaches `Startup complete` | `just booth logs ego`; `~/autoware_data` present (`./setup.sh --run autoware-data`) |
+| no `/clock` | `just booth logs acb`, `just booth logs carla-sim`; the laptop router's link (`ss -tn | grep 192.168.71.2:7447` on the laptop) |
+| Autoware never reaches `Startup complete` | `just booth logs ego`; `~/autoware_data` present (`./setup.sh orin autoware-data`) |
 
 ## A fresh machine
 
@@ -91,7 +91,7 @@ The recipes default to `CARLA_VERSION=1.0`, `AUTOWARE_VERSION=2.1.0`,
 platform (2026-12-03, `build/proof/1203-c10-aw21/`) and on the fallback (`build/proof/1203/`).
 
 What the platform needs (the fallback needs the steps for 1.5.0, 0.9.16 and ~/scensim):
-- Orin: `./setup.sh --run scensim-main` (scensim main in ~/scensim-carla10: the 1.0 vehicle model),
+- Orin: `./setup.sh orin scensim-main` (scensim main in ~/scensim-carla10: the 1.0 vehicle model),
   `autoware-fixes` (2.1.0's fix overlay), `autoware-engines` (CenterPoint's TensorRT engines).
 - Laptop: CARLA 1.0 + AdditionalMaps in ~/carla-1.0 and scensim main built with
   `--features carla-10` in ~/scensim-carla10 (see demo/carla/README.md, "CARLA 1.0").
