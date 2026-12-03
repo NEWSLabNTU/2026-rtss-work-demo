@@ -53,7 +53,7 @@ HOST_WS_DIR=build/l3-host-ws; [ "$AUTOWARE_VERSION" = 1.5.0 ] || HOST_WS_DIR=bui
 # carries the 0.1.10 wakeup fix (ros2/rmw_zenoh#1032). Build dates differ by arch.
 RMW_ZENOH_VERSION=0.1.11
 SCENSIM_REPO=https://github.com/NEWSLabNTU/scensim.git
-SCENSIM_REF=v0.2.1
+SCENSIM_REF="${SCENSIM_REF:-v0.2.1}"
 SCENSIM_DIR="${SCENSIM_DIR:-$HOME/scensim}"
 NANO_ROS_REPO=https://github.com/NEWSLabNTU/nano-ros.git
 NANO_ROS_DIR="${NANO_ROS_DIR:-$HOME/nano-ros}"
@@ -372,6 +372,8 @@ run_scensim() {
 # Built over Autoware 1.5.0 whatever AUTOWARE_VERSION says: the profile packages are launch
 # files and scripts and serve 2.1.0 too (autoware_release:=2.1.0; carla::ego-orin then
 # sources only their local_setup.bash), and scensim's fix overlay exists for 1.5.0 only.
+# CARLA 1.0's body has its own Autoware vehicle model, tesla_model3_carla_1_0 (scensim
+# after v0.2.1): its packages are added when the checkout has them.
 SCENSIM_ORIN_PKGS=(autoware_sim_profile sim_vehicle_spec tesla_model3_launch tesla_model3_description tesla_model3_sensor_kit_launch tesla_model3_sensor_kit_description)
 SCENSIM_MAP="data/carla-autoware-bridge/Town01"
 step scensim-orin "orin" "scensim $SCENSIM_REF Autoware-profile packages + fix overlay + Town01 map (rsync from $LAPTOP_IP)"
@@ -388,7 +390,8 @@ run_scensim_orin() {
   (cd "$SCENSIM_DIR" && env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.cargo/bin:$HOME/.local/bin bash -c \
     "source /opt/ros/$ROS_DISTRO/setup.bash && source /opt/autoware/1.5.0/setup.bash >/dev/null 2>&1 && \
      CMAKE_POLICY_VERSION_MINIMUM=3.5 colcon build --base-paths src --symlink-install \
-       --packages-select ${SCENSIM_ORIN_PKGS[*]} --cmake-args -DBUILD_TESTING=OFF")
+       --packages-select ${SCENSIM_ORIN_PKGS[*]} \$(grep -rhoE '<name>tesla_model3_carla_1_0_[a-z]+</name>' --include=package.xml src 2>/dev/null | sed 's/<[^>]*>//g' | sort -u) \
+       --cmake-args -DBUILD_TESTING=OFF")
   (cd "$SCENSIM_DIR" && just build-autoware-overlay)
   mkdir -p "$SCENSIM_DIR/$SCENSIM_MAP"
   rsync -aL "user@$LAPTOP_IP:scensim/$SCENSIM_MAP/" "$SCENSIM_DIR/$SCENSIM_MAP/"

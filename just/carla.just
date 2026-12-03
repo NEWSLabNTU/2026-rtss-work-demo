@@ -143,7 +143,10 @@ ego-orin *args="":
     [ -f "$map/lanelet2_map.osm" ] || { echo "carla::ego-orin: no Town01 map at $map (setup.sh --run scensim-orin)" >&2; exit 1; }
     ws="$PWD/{{L3_HOST_WS}}/install"
     # carla_simulator.launch.xml's defaults for the profile's required arguments
-    args="map_path:=$map vehicle_model:=tesla_model3 sensor_model:=tesla_model3_sensor_kit"
+    # VEHICLE_MODEL: tesla_model3 (CARLA 0.9.16's body) or tesla_model3_carla_1_0 (CARLA
+    # 1.0's, wheel base 2.876 m; scensim after v0.2.1, e.g. SCENSIM_DIR=~/scensim-main).
+    # The sensor kit is the same for both.
+    args="map_path:=$map vehicle_model:=${VEHICLE_MODEL:-tesla_model3} sensor_model:=tesla_model3_sensor_kit"
     args+=" use_sim_time:=true traffic_light_fusion_only:=true publish_ground_truth_objects:=false rviz:=false"
     # The profile's release switch (1.5.0 or 2.1.0: its own components or upstream 2.x's).
     # 2.1.0 ships no packaged models: its data_path is its own (AUTOWARE_DATA, default
@@ -198,10 +201,11 @@ ego-orin *args="":
             autoware_sim_profile autoware.launch.xml $args"
 
 # RViz for the two-host ego on the Orin's display (VNC_DISPLAY, default :1; blocks). two-host
-# The CARLA car's vehicle_info (tesla_model3), sim time from acb's /clock.
+# The CARLA car's vehicle_info (VEHICLE_MODEL, default tesla_model3), sim time from acb's /clock.
 rviz config="demo/carla/rviz/booth.rviz":
     #!/usr/bin/env bash
-    vi="{{SCENSIM_DIR}}/install/tesla_model3_description/share/tesla_model3_description/config/vehicle_info.param.yaml"
+    vm="${VEHICLE_MODEL:-tesla_model3}"
+    vi="{{SCENSIM_DIR}}/install/${vm}_description/share/${vm}_description/config/vehicle_info.param.yaml"
     [ -f "$vi" ] || { echo "carla::rviz: no $vi (setup.sh --run scensim-orin)" >&2; exit 1; }
     DISPLAY="{{VNC_DISPLAY}}" just l3::_host "source demo/l3/container/bin/l3-env; exec bash demo/carla/rviz/booth-rviz.sh {{config}} $vi"
 
