@@ -66,6 +66,7 @@ start() {
       -p KillMode=control-group -p KillSignal=SIGINT -p TimeoutStopSec=20 -p SendSIGKILL=yes \
       -p StandardOutput=append:\"\$PWD/build/booth/$part.log\" -p StandardError=append:\"\$PWD/build/booth/$part.log\" \
       -E PATH=$UNIT_PATH -E HOME=\"\$HOME\" -E USER=\"\$USER\" \
+      $( [ "$host" = orin ] && echo "-E AUTOWARE_VERSION=${AUTOWARE_VERSION:-1.5.0}" ) \
       $( [ "$disp" != - ] && echo "-E DISPLAY=$disp" ) \
       /usr/bin/env PATH=$UNIT_PATH $*" || die "$host: could not start rtss-$part"
   say "$host: rtss-$part started"
@@ -244,6 +245,11 @@ logs() {
 # scenario [xosc]: the takeover nodes restarted on this act's ODD, then the act.
 scenario() {
   local x="${1:-$BOOTH_XOSC}"
+  # TensorRT engine builds (tools/models/build-engines.sh) hold while this file exists:
+  # an act gets the Orin's GPU to itself. Removed on exit unless it was already there.
+  local pause="$REPO/build/engines.pause" own=""
+  [ -e "$pause" ] || { mkdir -p "$REPO/build"; touch "$pause"; own=1; }
+  [ -n "$own" ] && trap 'rm -f "'"$pause"'"' RETURN EXIT
   [ -f "$REPO/$x" ] || die "no $x in the Orin's checkout (odd_monitor reads the ODD from it)"
   alive laptop acb || die "acb is not running (booth.sh carla-up)"
   # odd_monitor reads the ODD from the scenario when it declares one; the
