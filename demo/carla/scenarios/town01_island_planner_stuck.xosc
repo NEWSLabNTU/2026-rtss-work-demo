@@ -3,15 +3,17 @@
      road, start, route and trigger place as town01_island_encore.xosc (x 285,
      on the straight, at cruise).
 
-     The trigger sends `planner-stuck` to rtss-act (tools/booth/act_listener.py),
-     which freezes the motion and behavior planning containers (cgroup v2
+     The trigger sends `planner-stuck-silent` to rtss-act
+     (tools/booth/act_listener.py), which freezes the motion and behavior
+     planning containers and Autoware's own topic monitors (cgroup v2
      freezer: alive, silent). Control and the heartbeat keep running, so the
-     controller follows the last trajectory while it goes stale. Expected:
-     the stale trajectory is detected (Autoware's topic_state_monitor; later
-     also the island's own check), comfortable_stop becomes unavailable (it
-     needs planning), and the island takes the emergency stop at once, with
-     no takeover request (mrm_handler: a takeover window needs the
-     comfortable stop). Without SAI_ACT_TRIGGER the action is a no-op.
+     controller follows the last trajectory while it goes stale, and Autoware
+     reports nothing. Expected: the island's own check (mrm_handler
+     trajectory_tick_timeout: no new trajectory tick; L4 N2
+     HPC_COMMAND_INVALID) takes the emergency stop at once, with no takeover
+     request. town01_island_planner_stuck_coop.xosc is the same act with
+     Autoware's monitors left running (Autoware's own detection). Without
+     SAI_ACT_TRIGGER the action is a no-op.
 
      Success as in the encore: 60 s (simulation) after the ego was below
      0.1 m/s having moved 5 m. -->
@@ -83,7 +85,7 @@
 						<Event name="planner_stuck" priority="parallel">
 							<Action name="planner_stuck_trigger">
 								<UserDefinedAction>
-									<CustomCommandAction type="$(env SAI_ACT_TRIGGER true) planner-stuck" />
+									<CustomCommandAction type="$(env SAI_ACT_TRIGGER true) planner-stuck-silent" />
 								</UserDefinedAction>
 							</Action>
 							<StartTrigger>

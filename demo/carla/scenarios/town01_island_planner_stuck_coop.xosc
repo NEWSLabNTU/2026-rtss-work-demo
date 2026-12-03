@@ -1,0 +1,226 @@
+<?xml version="1.0"?>
+<!-- S3b, planner stuck (one of the L4 MRM scenarios). The same
+     road, start, route and trigger place as town01_island_encore.xosc (x 285,
+     on the straight, at cruise).
+
+     COOPERATIVE VARIANT: only the planning containers freeze; Autoware's
+     monitors keep running and may detect the stale trajectory first
+     (topic_state_monitor). Otherwise as below.
+
+     The trigger sends `planner-stuck` to rtss-act
+     (tools/booth/act_listener.py), which freezes the motion and behavior
+     planning containers and Autoware's own topic monitors (cgroup v2
+     freezer: alive, silent). Control and the heartbeat keep running, so the
+     controller follows the last trajectory while it goes stale, and Autoware
+     reports nothing. Expected: the island's own check (mrm_handler
+     trajectory_tick_timeout: no new trajectory tick; L4 N2
+     HPC_COMMAND_INVALID) takes the emergency stop at once, with no takeover
+     request. town01_island_planner_stuck_coop.xosc is the same act with
+     Autoware's monitors left running (Autoware's own detection). Without
+     SAI_ACT_TRIGGER the action is a no-op.
+
+     Success as in the encore: 60 s (simulation) after the ego was below
+     0.1 m/s having moved 5 m. -->
+<OpenSCENARIO>
+	<FileHeader author="2026-rtss-safety-island" date="2026-10-14T00:00:00+00:00" description="Town01: the planner freezes at a place on the straight; the island stops the ego" revMajor="1" revMinor="2" />
+	<ParameterDeclarations />
+	<CatalogLocations><VehicleCatalog><Directory path="$(env SCENSIM_VEHICLES)" /></VehicleCatalog></CatalogLocations>
+	<RoadNetwork>
+		<LogicFile filepath="$(env CARLA_MAPS)/Town01" />
+	</RoadNetwork>
+	<Entities>
+		<ScenarioObject name="ego">
+			<!-- the car of the swb vehicle catalog (sim_vehicle_spec): swb refuses a
+			     declared box or axles that are not the CARLA body's -->
+			<CatalogReference catalogName="vehicles" entryName="tesla_model3">
+				<ParameterAssignments>
+					<ParameterAssignment parameterRef="maxSpeed" value="7.0" />
+					<ParameterAssignment parameterRef="maxAcceleration" value="15.0" />
+					<ParameterAssignment parameterRef="maxDeceleration" value="15.0" />
+					<ParameterAssignment parameterRef="maxSteering" value="0.5" />
+				</ParameterAssignments>
+			</CatalogReference>
+			<ObjectController>
+				<Controller name="Autoware">
+					<Properties>
+						<!-- SSv2 sends the controller's maxSpeed, not Performance
+						     maxSpeed, to Autoware as its velocity limit
+						     (simulator_core.hpp applyAssignControllerAction ->
+						     /api/autoware/set/velocity_limit); without it the limit
+						     sent is DBL_MAX (unit C4). -->
+						<Property name="maxSpeed" value="7.0" />
+						<Property name="maxJerk" value="1.5" />
+						<Property name="minJerk" value="-1.5" />
+					</Properties>
+				</Controller>
+			</ObjectController>
+		</ScenarioObject>
+	</Entities>
+	<Storyboard>
+		<Init>
+			<Actions>
+				<Private entityRef="ego">
+					<PrivateAction>
+						<TeleportAction>
+							<Position>
+								<WorldPosition x="315.0" y="-130.3" z="0.3" h="3.14159" p="0" r="0" />
+							</Position>
+						</TeleportAction>
+					</PrivateAction>
+					<PrivateAction>
+						<RoutingAction>
+							<AcquirePositionAction>
+								<Position>
+									<WorldPosition x="120.0" y="-129.8" z="0.0" h="3.14159" p="0" r="0" />
+								</Position>
+							</AcquirePositionAction>
+						</RoutingAction>
+					</PrivateAction>
+				</Private>
+			</Actions>
+		</Init>
+		<Story name="island_encore">
+			<Act name="encore_act">
+				<ManeuverGroup maximumExecutionCount="1" name="ego_maneuvers">
+					<Actors selectTriggeringEntities="false">
+						<EntityRef entityRef="ego" />
+					</Actors>
+					<Maneuver name="fault">
+						<Event name="planner_stuck" priority="parallel">
+							<Action name="planner_stuck_trigger">
+								<UserDefinedAction>
+									<CustomCommandAction type="$(env SAI_ACT_TRIGGER true) planner-stuck" />
+								</UserDefinedAction>
+							</Action>
+							<StartTrigger>
+								<ConditionGroup>
+									<Condition name="at_the_place" delay="0" conditionEdge="none">
+										<ByEntityCondition>
+											<TriggeringEntities triggeringEntitiesRule="any">
+												<EntityRef entityRef="ego" />
+											</TriggeringEntities>
+											<EntityCondition>
+												<ReachPositionCondition tolerance="3.0">
+													<Position>
+														<WorldPosition x="285.0" y="-130.3" z="0.0" h="0" p="0" r="0" />
+													</Position>
+												</ReachPositionCondition>
+											</EntityCondition>
+										</ByEntityCondition>
+									</Condition>
+								</ConditionGroup>
+							</StartTrigger>
+						</Event>
+					</Maneuver>
+					<Maneuver name="end_conditions">
+						<!-- The island's stop. Success 60 s
+						     (simulation) after an instant at which the ego was below
+						     0.1 m/s having moved 5 m from its start; conditions in one
+						     group are ANDed and each `delay` reads its condition 60 s
+						     back, so both describe the same instant. Not
+						     StandStillCondition: SSv2 counts standstill only at a speed
+						     of exactly 0; the stopped CARLA ego never met it (run c3-b1). The
+						     60 s keep the world running past the act and its readout
+						     (at 20 s the scenario ended before a slow readout, run
+						     c3-b3):
+						     the scenario's end pauses the world, the availability goes
+						     silent and the island raises an HPC loss, which belongs to
+						     no act. Act a is town01_island_takeover.xosc. -->
+						<Event name="success" priority="parallel">
+							<Action name="exit_success">
+								<UserDefinedAction>
+									<CustomCommandAction type="exitSuccess" />
+								</UserDefinedAction>
+							</Action>
+							<StartTrigger>
+								<ConditionGroup>
+									<Condition name="moved" delay="60" conditionEdge="none">
+										<ByEntityCondition>
+											<TriggeringEntities triggeringEntitiesRule="any">
+												<EntityRef entityRef="ego" />
+											</TriggeringEntities>
+											<EntityCondition>
+												<DistanceCondition freespace="false" rule="greaterThan" value="5.0" relativeDistanceType="euclidianDistance" coordinateSystem="entity" routingAlgorithm="undefined">
+													<Position>
+														<WorldPosition x="315.0" y="-130.3" z="0.0" h="0" p="0" r="0" />
+													</Position>
+												</DistanceCondition>
+											</EntityCondition>
+										</ByEntityCondition>
+									</Condition>
+									<Condition name="stopped" delay="60" conditionEdge="none">
+										<ByEntityCondition>
+											<TriggeringEntities triggeringEntitiesRule="any">
+												<EntityRef entityRef="ego" />
+											</TriggeringEntities>
+											<EntityCondition>
+												<SpeedCondition value="0.1" rule="lessThan" />
+											</EntityCondition>
+										</ByEntityCondition>
+									</Condition>
+								</ConditionGroup>
+							</StartTrigger>
+						</Event>
+						<!-- A missed HPC loss must fail, not pass: without the island's stop the
+						     ego drives on to the route's goal and stops there, which meets
+						     "moved, then stopped" above (the false pass of 2026-12-03: the
+						     trigger never fired and the junit said PASS). The island stops the
+						     car within ~10 m of the trigger place (x 285), so coming within
+						     60 m of the goal (x below ~180) means it did not. -->
+						<Event name="no_island_stop" priority="parallel">
+							<Action name="exit_failure_no_stop">
+								<UserDefinedAction>
+									<CustomCommandAction type="exitFailure" />
+								</UserDefinedAction>
+							</Action>
+							<StartTrigger>
+								<ConditionGroup>
+									<Condition name="near_the_goal" delay="0" conditionEdge="none">
+										<ByEntityCondition>
+											<TriggeringEntities triggeringEntitiesRule="any">
+												<EntityRef entityRef="ego" />
+											</TriggeringEntities>
+											<EntityCondition>
+												<DistanceCondition freespace="false" rule="lessThan" value="60.0" relativeDistanceType="euclidianDistance" coordinateSystem="entity" routingAlgorithm="undefined">
+													<Position>
+														<WorldPosition x="120.0" y="-129.8" z="0.0" h="0" p="0" r="0" />
+													</Position>
+												</DistanceCondition>
+											</EntityCondition>
+										</ByEntityCondition>
+									</Condition>
+								</ConditionGroup>
+							</StartTrigger>
+						</Event>
+						<Event name="timeout" priority="parallel">
+							<Action name="exit_failure">
+								<UserDefinedAction>
+									<CustomCommandAction type="exitFailure" />
+								</UserDefinedAction>
+							</Action>
+							<StartTrigger>
+								<ConditionGroup>
+									<Condition name="timeout_condition" delay="0" conditionEdge="none">
+										<ByValueCondition>
+											<SimulationTimeCondition value="240" rule="greaterThan" />
+										</ByValueCondition>
+									</Condition>
+								</ConditionGroup>
+							</StartTrigger>
+						</Event>
+					</Maneuver>
+				</ManeuverGroup>
+				<StartTrigger>
+					<ConditionGroup>
+						<Condition name="start" delay="0" conditionEdge="none">
+							<ByValueCondition>
+								<SimulationTimeCondition value="0" rule="greaterThan" />
+							</ByValueCondition>
+						</Condition>
+					</ConditionGroup>
+				</StartTrigger>
+			</Act>
+		</Story>
+		<StopTrigger />
+	</Storyboard>
+</OpenSCENARIO>

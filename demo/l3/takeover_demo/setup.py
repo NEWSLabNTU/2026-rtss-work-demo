@@ -11,6 +11,7 @@ NODES = [
     'graph_watcher',
     'scenario',
     'booth_viz',
+    'trajectory_tick',
 ]
 
 setup(

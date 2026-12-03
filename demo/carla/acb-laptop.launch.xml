@@ -32,34 +32,45 @@
   <arg name="brake_map_path" default="$(find-pkg-share acb_bridge)/config/blueprint/$(var vehicle_model)/brake_map.csv"/>
   <arg name="allow_manual" default="true" description="accept the driver's MANUAL (the takeover acts; README C2)"/>
 
-  <include file="$(find-pkg-share acb_bridge)/launch/acb_bridge.launch.xml">
-    <!-- traffic lights are fusion-only (V2X from acb), so the traffic light camera is not spawned -->
-    <arg name="disabled_sensors" value="camera6/camera_link"/>
-    <arg name="vehicle_config" value="$(var vehicle_config)"/>
-    <arg name="autoware_spec_hash_file" value="$(find-pkg-share $(var vehicle_model)_description)/config/spec_hash.yaml"/>
-    <!-- CARLA 0.9.16: the blueprint's physics (`just carla sim` runs scensim with vehicle_physics:=none) -->
-    <arg name="carla_physics" value="$(var carla_physics)"/>
-    <arg name="carla_physics_mode" value="$(var carla_physics_mode)"/>
-    <!-- The pedal maps MUST match that physics, so they are the blueprint's, given explicitly.
-         acb_bridge.launch.xml's own defaults are the spec car's maps
-         (tesla_model3_description); only carla_simulator.launch.xml switches to the
-         blueprint's when carla_physics is none. Spec maps on blueprint physics turn
-         Autoware's -1.0 m/s^2 into ~0.2 throttle and the ego overshoots 4.17 m/s to
-         7.06 m/s (scensim issue 247). -->
-    <arg name="accel_map_path" value="$(var accel_map_path)"/>
-    <arg name="brake_map_path" value="$(var brake_map_path)"/>
-    <arg name="carla_address" value="$(var carla_host)"/>
-    <arg name="carla_port" value="$(var carla_port)"/>
-    <arg name="vehicle_name" value="hero"/>
-    <arg name="allow_manual" value="$(var allow_manual)"/>
-    <arg name="publish_clock" value="true"/>
-    <!-- the agent initializes localization at the scenario's start pose (ego-av's default) -->
-    <arg name="seed_localization_on_attach" value="false"/>
-    <arg name="traffic_light_map_path" value="$(var map_path)/carla/traffic_lights.yaml"/>
-    <arg name="map_origin_path" value="$(var map_path)/carla/map_origin.yaml"/>
-    <arg name="release_notify_endpoint" value="$(var release_notify_endpoint)"/>
-    <arg name="release_ack_endpoint" value="$(var release_ack_endpoint)"/>
-  </include>
+  <!-- The vehicle-side command gate (cmd_arbiter.py, the L4 HPC-loss scenario): acb reads
+       its commands from /vehicle/arbiter/*, which pass Autoware's until the island takes an
+       emergency stop, then the island's alone. acb's own stale-command stop (1.0 s) stays
+       the last resort. cmd_arbiter:=false: acb reads Autoware directly, as before. -->
+  <arg name="cmd_arbiter" default="true"/>
+  <executable if="$(var cmd_arbiter)" cmd="python3 -u $(dirname)/cmd_arbiter.py --ros-args -r __node:=cmd_arbiter -p use_sim_time:=true" name="cmd_arbiter" output="screen"/>
+  <group>
+    <set_remap if="$(var cmd_arbiter)" from="/control/command/control_cmd" to="/vehicle/arbiter/control_cmd"/>
+    <set_remap if="$(var cmd_arbiter)" from="/control/command/gear_cmd" to="/vehicle/arbiter/gear_cmd"/>
+    <set_remap if="$(var cmd_arbiter)" from="/control/command/hazard_lights_cmd" to="/vehicle/arbiter/hazard_lights_cmd"/>
+    <include file="$(find-pkg-share acb_bridge)/launch/acb_bridge.launch.xml">
+      <!-- traffic lights are fusion-only (V2X from acb), so the traffic light camera is not spawned -->
+      <arg name="disabled_sensors" value="camera6/camera_link"/>
+      <arg name="vehicle_config" value="$(var vehicle_config)"/>
+      <arg name="autoware_spec_hash_file" value="$(find-pkg-share $(var vehicle_model)_description)/config/spec_hash.yaml"/>
+      <!-- CARLA 0.9.16: the blueprint's physics (`just carla sim` runs scensim with vehicle_physics:=none) -->
+      <arg name="carla_physics" value="$(var carla_physics)"/>
+      <arg name="carla_physics_mode" value="$(var carla_physics_mode)"/>
+      <!-- The pedal maps MUST match that physics, so they are the blueprint's, given explicitly.
+           acb_bridge.launch.xml's own defaults are the spec car's maps
+           (tesla_model3_description); only carla_simulator.launch.xml switches to the
+           blueprint's when carla_physics is none. Spec maps on blueprint physics turn
+           Autoware's -1.0 m/s^2 into ~0.2 throttle and the ego overshoots 4.17 m/s to
+           7.06 m/s (scensim issue 247). -->
+      <arg name="accel_map_path" value="$(var accel_map_path)"/>
+      <arg name="brake_map_path" value="$(var brake_map_path)"/>
+      <arg name="carla_address" value="$(var carla_host)"/>
+      <arg name="carla_port" value="$(var carla_port)"/>
+      <arg name="vehicle_name" value="hero"/>
+      <arg name="allow_manual" value="$(var allow_manual)"/>
+      <arg name="publish_clock" value="true"/>
+      <!-- the agent initializes localization at the scenario's start pose (ego-av's default) -->
+      <arg name="seed_localization_on_attach" value="false"/>
+      <arg name="traffic_light_map_path" value="$(var map_path)/carla/traffic_lights.yaml"/>
+      <arg name="map_origin_path" value="$(var map_path)/carla/map_origin.yaml"/>
+      <arg name="release_notify_endpoint" value="$(var release_notify_endpoint)"/>
+      <arg name="release_ack_endpoint" value="$(var release_ack_endpoint)"/>
+    </include>
+  </group>
 
   <include file="$(find-pkg-share scensim_launch)/launch/vehicle_agent.launch.xml">
     <arg name="map_path" value="$(var map_path)"/>

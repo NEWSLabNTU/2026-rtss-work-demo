@@ -55,6 +55,11 @@
     <param name="period_s" value="0.1"/>
   </node>
 
+  <!-- The planner's liveness for the island (the L4 planner-stuck scenario):
+       one tick per new trajectory on /si/in/trajectory_tick. -->
+  <node pkg="takeover_demo" exec="trajectory_tick" name="trajectory_tick" output="screen">
+    <param name="hold_on_clock_stall" value="$(var hold_on_clock_stall)"/>
+  </node>
   <node if="$(var viz)" pkg="takeover_demo" exec="booth_viz" name="booth_viz" output="screen">
     <param name="scenario_file" value="$(var scenario_file)" type="str"/>
   </node>

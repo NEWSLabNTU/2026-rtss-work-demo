@@ -109,6 +109,18 @@ nodes:
     pub:
       system_hazard_lights_cmd: { qos: { depth: 1, durability: volatile } }
 
+  trajectory_tick:
+    params:
+      hold_on_clock_stall: { type: bool }
+    paths:
+      on_trajectory:
+        trigger: { input: trajectory }
+        output: [trajectory_tick]
+    sub:
+      trajectory: { qos: { depth: 1 } }
+    pub:
+      trajectory_tick: { qos: { depth: 1, durability: volatile } }
+
   driver_button:
     if: $(var driver_button)   # the launch file's own condition
     srv:
@@ -157,6 +169,11 @@ topics:
     sub: [takeover_hmi/control_mode]
     rate: 40Hz
 
+  /planning/scenario_planning/trajectory:
+    type: autoware_planning_msgs/msg/Trajectory
+    external: pub
+    sub: [trajectory_tick/trajectory]
+    rate: 10Hz
   # --- from the island --------------------------------------------------------
   /system/fail_safe/mrm_state:
     type: autoware_adapi_v1_msgs/msg/MrmState
@@ -177,6 +194,10 @@ topics:
   /system/hazard_lights_cmd:
     type: autoware_vehicle_msgs/msg/HazardLightsCommand
     pub: [hazard_relay/system_hazard_lights_cmd]
+    external: sub
+  /si/in/trajectory_tick:
+    type: safety_island_msgs/msg/HpcHeartbeat
+    pub: [trajectory_tick/trajectory_tick]
     external: sub
 
   # --- internal to the demo ----------------------------------------------------

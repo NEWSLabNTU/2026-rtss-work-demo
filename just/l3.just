@@ -133,8 +133,9 @@ container:
 # Build the demo overlay + takeover_demo on the host against AUTOWARE_VERSION (default
 # 1.5.0: build/l3-host-ws; 2.1.0: build/l3-host-ws-2.1.0). The other release's control
 # shadow is skipped; tier4_system_launch installs its release's system.launch.xml. phase8-W3
+# The island's safety_island_msgs is built in too: trajectory_tick publishes its HpcHeartbeat.
 host-ws:
-    env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.local/bin bash -c 'source /opt/ros/humble/setup.bash && source {{AUTOWARE_PREFIX}}/setup.bash >/dev/null 2>&1 && colcon --log-base {{L3_HOST_WS}}/log build --base-paths demo/host_ws/src demo/l3/takeover_demo --build-base {{L3_HOST_WS}}/build --install-base {{L3_HOST_WS}}/install --merge-install --packages-skip {{L3_HOST_WS_SKIP}} --cmake-args -DAUTOWARE_RELEASE={{AUTOWARE_VERSION}}'
+    env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.local/bin bash -c 'source /opt/ros/humble/setup.bash && source {{AUTOWARE_PREFIX}}/setup.bash >/dev/null 2>&1 && colcon --log-base {{L3_HOST_WS}}/log build --base-paths demo/host_ws/src demo/l3/takeover_demo third-party/safety-island/src/safety_island_msgs --build-base {{L3_HOST_WS}}/build --install-base {{L3_HOST_WS}}/install --merge-install --packages-skip {{L3_HOST_WS_SKIP}} --cmake-args -DAUTOWARE_RELEASE={{AUTOWARE_VERSION}}'
 
 # The stock rmw_zenohd on 7447, the one router Autoware dials (blocks). phase8-W3
 router port="7447":

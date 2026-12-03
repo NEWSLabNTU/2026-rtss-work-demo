@@ -157,7 +157,13 @@ island_flash() {
   local elf="$ISLAND/build-board-booth/zephyr/zephyr.elf"
   [ -f "$elf" ] || (cd "$ISLAND" && scripts/ienv.sh 'just sync && just board-build-booth') || die "board build failed"
   alive orin island-gateway && die "stop the gateway first (booth.sh island-down): nothing may hold the probe or the port"
-  (cd "$ISLAND" && scripts/ienv.sh 'just BOARD_BUILD_DIR=build-board-booth board-flash') || die "flash failed (a FAULT ACK: pyocd erase -t s32k344 --sector 0x0041a000, then flash again)"
+  # A FAULT ACK on the first try is a known flake of this board (docs/board-facts.md):
+  # erase the sector it names and flash once more. Never `erase --chip` (sBAF/HSE).
+  if ! (cd "$ISLAND" && scripts/ienv.sh 'just BOARD_BUILD_DIR=build-board-booth board-flash'); then
+    say "flash failed; erasing sector 0x0041a000 and flashing again (the FAULT ACK flake)"
+    (cd "$ISLAND" && .venv-board/bin/pyocd erase -t s32k344 --sector 0x0041a000 >/dev/null) || die "sector erase failed"
+    (cd "$ISLAND" && scripts/ienv.sh 'just BOARD_BUILD_DIR=build-board-booth board-flash') || die "flash failed twice"
+  fi
   say "flashed $(sha256sum "$elf" | cut -c1-12); start it with: booth.sh island-up"
 }
 

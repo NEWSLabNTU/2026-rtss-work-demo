@@ -103,6 +103,19 @@ def wait_frozen(groups, on, timeout=5.0):
     return False
 
 
+def last_heartbeat():
+    """The frozen availability gate's last publish: its /dev/shm count record
+    ("<samples> <CLOCK_MONOTONIC ns>"), which the freeze leaves as it was."""
+    pid = gate_pid()
+    if pid is None:
+        return None
+    try:
+        with open(f"/dev/shm/sai-availability-gate-{pid}.count") as f:
+            return int(f.read().split()[1]) / 1e9
+    except (OSError, IndexError, ValueError):
+        return None
+
+
 def freeze(verb, groups):
     say(f"{verb}: freeze requested ({len(groups)} group(s))")
     set_frozen(groups, True)
@@ -149,6 +162,11 @@ def run(verb, web):
         say(f"{verb}: {sig.name} gate pid {pid}")
     elif verb == "hpc-lost":
         freeze(verb, [unit_group(u) for u in UNITS])
+        hb = last_heartbeat()
+        if hb is not None:
+            # t_detect counts from here (L4: from the last heartbeat sent)
+            wall_hb = time.time() - (time.monotonic() - hb)
+            say(f"{verb}: last heartbeat published mono={hb:.6f} wall={wall_hb:.6f}")
     elif verb == "planner-stuck":
         freeze(verb, node_groups(web, PLANNING))
     elif verb == "planner-stuck-silent":
