@@ -38,6 +38,9 @@ DISPLAY_LAPTOP="${BOOTH_DISPLAY_LAPTOP:-:1}"
 # (IslandOddPolygon, IslandOddMaxSpeed); without one it bounds the speed only.
 BOOTH_XOSC="${BOOTH_XOSC:-demo/carla/scenarios/town01_island_takeover.xosc}"
 ACT_PORT="${BOOTH_ACT_PORT:-7470}"
+# Laptop-side settings passed to its units (unset: the defaults): LIDAR_CHANNELS (carla::acb),
+# CARLA_HOST and WORLD_BIND (CARLA as a service, scensim issue 261), LAPTOP_SCENSIM_DIR
+# (the laptop's SCENSIM_DIR, e.g. a scensim with world.bind; the Orin's stays as it is).
 UNIT_PATH='$HOME/.local/bin:$HOME/.cargo/bin:/snap/bin:/usr/local/bin:/usr/bin:/bin'
 PYOCD="$ISLAND/.venv-board/bin/pyocd"
 
@@ -67,7 +70,9 @@ start() {
       -p StandardOutput=append:\"\$PWD/build/booth/$part.log\" -p StandardError=append:\"\$PWD/build/booth/$part.log\" \
       -E PATH=$UNIT_PATH -E HOME=\"\$HOME\" -E USER=\"\$USER\" \
       $( [ "$host" = orin ] && echo "-E AUTOWARE_VERSION=${AUTOWARE_VERSION:-1.5.0}" ) \
-      $( [ "$host" = laptop ] && [ -n "${LIDAR_CHANNELS:-}" ] && echo "-E LIDAR_CHANNELS=$LIDAR_CHANNELS" ) \
+      $( [ "$host" = laptop ] && for v in LIDAR_CHANNELS CARLA_HOST WORLD_BIND; do \
+           [ -n "${!v:-}" ] && printf -- '-E %s=%s ' "$v" "${!v}"; done ) \
+      $( [ "$host" = laptop ] && [ -n "${LAPTOP_SCENSIM_DIR:-}" ] && echo "-E SCENSIM_DIR=$LAPTOP_SCENSIM_DIR" ) \
       $( [ "$disp" != - ] && echo "-E DISPLAY=$disp" ) \
       /usr/bin/env PATH=$UNIT_PATH $*" || die "$host: could not start rtss-$part"
   say "$host: rtss-$part started"
@@ -267,7 +272,7 @@ scenario() {
   sleep 5
   alive orin act || start orin act - python3 -u tools/booth/act_listener.py --port "$ACT_PORT" --allow "${LAPTOP#*@}"
   # The encore's CustomCommandAction runs $SAI_ACT_TRIGGER hpc-loss on the laptop.
-  on laptop "SAI_ACT_TRIGGER=\"python3 -I \$PWD/demo/carla/act_trigger.py udp:$ORIN_IP:$ACT_PORT\" \
+  on laptop "${LAPTOP_SCENSIM_DIR:+SCENSIM_DIR=$LAPTOP_SCENSIM_DIR }SAI_ACT_TRIGGER=\"python3 -I \$PWD/demo/carla/act_trigger.py udp:$ORIN_IP:$ACT_PORT\" \
     OUTPUT_DIR=\$HOME/rtss-runs/\$(date +%m%d-%H%M%S) just carla::scenario '$x'"
 }
 # hpc-loss / hpc-restore by hand: SIGSTOP / SIGCONT the availability gate.

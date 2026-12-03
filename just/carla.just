@@ -116,9 +116,10 @@ server:
 # vehicle_physics:=none: CARLA's blueprint physics, as the demo ran before scensim's
 # 077 G55. With v0.2.1's default (the spec's physics) the ego overshot Autoware's
 # 4.17 m/s to 7.06 m/s under a -1.0 m/s^2 command and SSv2 ended the act scenarios
-# (README, "scensim v0.2.1"). C1
+# (README, "scensim v0.2.1"). autoware_overlay:=false: no Autoware starts here, and
+# scensim after v0.2.1 refuses to run without its fix overlay unless told (issue 262). C1
 sim:
-    just carla::_env 'exec just -f "{{SCENSIM_DIR}}/justfile" run ego_launch:=none vehicle_physics:=none'
+    just carla::_env 'exec just -f "{{SCENSIM_DIR}}/justfile" run ego_launch:=none vehicle_physics:=none autoware_overlay:=false'
 
 # The Autoware half of the ego on the AGX Orin (blocks; two-host). scensim's `just ego-av`
 # without acb_bridge and the vehicle agent, which run on the laptop (`just carla::acb`):
