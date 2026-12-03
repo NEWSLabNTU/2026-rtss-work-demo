@@ -31,21 +31,31 @@ def main():
     a = ap.parse_args()
     client = carla.Client(a.host, a.port)
     client.set_timeout(10.0)
-    world = client.get_world()
+    world = None
     last = 0.0
     while True:
+        # Every call may time out: between scenarios nobody ticks, and a booth cycle restarts
+        # the server under us. Either way: say so, reconnect, go on.
         try:
+            if world is None:
+                world = client.get_world()  # a scenario may have loaded another episode
             snap = world.wait_for_tick(2.0)
         except RuntimeError:
             print(json.dumps({"wall": round(time.time(), 3), "ticking": False}), flush=True)
-            world = client.get_world()  # a scenario may have loaded another episode
+            world = None
             continue
         if time.monotonic() - last < a.period:
             continue
         last = time.monotonic()
-        actors = world.get_actors()
-        if not a.all:
-            actors = actors.filter("vehicle.*")
+        try:
+            actors = world.get_actors()
+            if not a.all:
+                actors = actors.filter("vehicle.*")
+            town = world.get_map().name.split("/")[-1]
+        except RuntimeError:
+            print(json.dumps({"wall": round(time.time(), 3), "ticking": False}), flush=True)
+            world = None
+            continue
         n = 0
         for act in actors:
             s = snap.find(act.id)
@@ -64,7 +74,7 @@ def main():
                 "speed": round(math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z), 2),
             }), flush=True)
         print(json.dumps({"frame": snap.frame, "sim_t": round(snap.timestamp.elapsed_seconds, 2),
-                          "count": n, "map": world.get_map().name.split("/")[-1]}), flush=True)
+                          "count": n, "map": town}), flush=True)
 
 
 if __name__ == "__main__":
