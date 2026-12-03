@@ -50,51 +50,67 @@
 		</ScenarioObject>
 		<ScenarioObject name="parked0">
 			<!-- perception test: a parked car in the opposite lane (centre y -133.5, map
-			     boundaries -135.48/-131.48), clear of the ego's route, for CenterPoint -->
-			<CatalogReference catalogName="vehicles" entryName="tesla_model3">
-				<ParameterAssignments>
-					<ParameterAssignment parameterRef="maxSpeed" value="7.0" />
-					<ParameterAssignment parameterRef="maxAcceleration" value="15.0" />
-					<ParameterAssignment parameterRef="maxDeceleration" value="15.0" />
-					<ParameterAssignment parameterRef="maxSteering" value="0.5" />
-				</ParameterAssignments>
-			</CatalogReference>
+			     boundaries -135.48/-131.48), clear of the ego's route, for CenterPoint.
+			     Teleported to x 291.4/256.4/216.4/176.4 (box centres). -->
+			<!-- A MiscObject, not a Vehicle: SSv2 drives a controller-less Vehicle as a
+			     lane-following NPC (they left at 7 m/s). scensim spawns model3d's
+			     blueprint; the position is the box centre. (scensim_examples
+			     town01_tour.xosc, i2_parked) -->
+			<MiscObject mass="1800" miscObjectCategory="obstacle" name="vehicle.tesla.model3" model3d="vehicle.tesla.model3">
+				<BoundingBox>
+					<Center x="0" y="0" z="0.745" />
+					<Dimensions width="2.16" length="4.79" height="1.49" />
+				</BoundingBox>
+				<Properties />
+			</MiscObject>
 		</ScenarioObject>
 		<ScenarioObject name="parked1">
 			<!-- perception test: a parked car in the opposite lane (centre y -133.5, map
-			     boundaries -135.48/-131.48), clear of the ego's route, for CenterPoint -->
-			<CatalogReference catalogName="vehicles" entryName="tesla_model3">
-				<ParameterAssignments>
-					<ParameterAssignment parameterRef="maxSpeed" value="7.0" />
-					<ParameterAssignment parameterRef="maxAcceleration" value="15.0" />
-					<ParameterAssignment parameterRef="maxDeceleration" value="15.0" />
-					<ParameterAssignment parameterRef="maxSteering" value="0.5" />
-				</ParameterAssignments>
-			</CatalogReference>
+			     boundaries -135.48/-131.48), clear of the ego's route, for CenterPoint.
+			     Teleported to x 291.4/256.4/216.4/176.4 (box centres). -->
+			<!-- A MiscObject, not a Vehicle: SSv2 drives a controller-less Vehicle as a
+			     lane-following NPC (they left at 7 m/s). scensim spawns model3d's
+			     blueprint; the position is the box centre. (scensim_examples
+			     town01_tour.xosc, i2_parked) -->
+			<MiscObject mass="1800" miscObjectCategory="obstacle" name="vehicle.tesla.model3" model3d="vehicle.tesla.model3">
+				<BoundingBox>
+					<Center x="0" y="0" z="0.745" />
+					<Dimensions width="2.16" length="4.79" height="1.49" />
+				</BoundingBox>
+				<Properties />
+			</MiscObject>
 		</ScenarioObject>
 		<ScenarioObject name="parked2">
 			<!-- perception test: a parked car in the opposite lane (centre y -133.5, map
-			     boundaries -135.48/-131.48), clear of the ego's route, for CenterPoint -->
-			<CatalogReference catalogName="vehicles" entryName="tesla_model3">
-				<ParameterAssignments>
-					<ParameterAssignment parameterRef="maxSpeed" value="7.0" />
-					<ParameterAssignment parameterRef="maxAcceleration" value="15.0" />
-					<ParameterAssignment parameterRef="maxDeceleration" value="15.0" />
-					<ParameterAssignment parameterRef="maxSteering" value="0.5" />
-				</ParameterAssignments>
-			</CatalogReference>
+			     boundaries -135.48/-131.48), clear of the ego's route, for CenterPoint.
+			     Teleported to x 291.4/256.4/216.4/176.4 (box centres). -->
+			<!-- A MiscObject, not a Vehicle: SSv2 drives a controller-less Vehicle as a
+			     lane-following NPC (they left at 7 m/s). scensim spawns model3d's
+			     blueprint; the position is the box centre. (scensim_examples
+			     town01_tour.xosc, i2_parked) -->
+			<MiscObject mass="1800" miscObjectCategory="obstacle" name="vehicle.tesla.model3" model3d="vehicle.tesla.model3">
+				<BoundingBox>
+					<Center x="0" y="0" z="0.745" />
+					<Dimensions width="2.16" length="4.79" height="1.49" />
+				</BoundingBox>
+				<Properties />
+			</MiscObject>
 		</ScenarioObject>
 		<ScenarioObject name="parked3">
 			<!-- perception test: a parked car in the opposite lane (centre y -133.5, map
-			     boundaries -135.48/-131.48), clear of the ego's route, for CenterPoint -->
-			<CatalogReference catalogName="vehicles" entryName="tesla_model3">
-				<ParameterAssignments>
-					<ParameterAssignment parameterRef="maxSpeed" value="7.0" />
-					<ParameterAssignment parameterRef="maxAcceleration" value="15.0" />
-					<ParameterAssignment parameterRef="maxDeceleration" value="15.0" />
-					<ParameterAssignment parameterRef="maxSteering" value="0.5" />
-				</ParameterAssignments>
-			</CatalogReference>
+			     boundaries -135.48/-131.48), clear of the ego's route, for CenterPoint.
+			     Teleported to x 291.4/256.4/216.4/176.4 (box centres). -->
+			<!-- A MiscObject, not a Vehicle: SSv2 drives a controller-less Vehicle as a
+			     lane-following NPC (they left at 7 m/s). scensim spawns model3d's
+			     blueprint; the position is the box centre. (scensim_examples
+			     town01_tour.xosc, i2_parked) -->
+			<MiscObject mass="1800" miscObjectCategory="obstacle" name="vehicle.tesla.model3" model3d="vehicle.tesla.model3">
+				<BoundingBox>
+					<Center x="0" y="0" z="0.745" />
+					<Dimensions width="2.16" length="4.79" height="1.49" />
+				</BoundingBox>
+				<Properties />
+			</MiscObject>
 		</ScenarioObject>
 	</Entities>
 	<Storyboard>
@@ -122,7 +138,7 @@
 					<PrivateAction>
 						<TeleportAction>
 							<Position>
-								<WorldPosition x="290.0" y="-133.5" z="0.3" h="0" p="0" r="0" />
+								<WorldPosition x="291.4" y="-133.5" z="0.3" h="0" p="0" r="0" />
 							</Position>
 						</TeleportAction>
 					</PrivateAction>
@@ -131,7 +147,7 @@
 					<PrivateAction>
 						<TeleportAction>
 							<Position>
-								<WorldPosition x="255.0" y="-133.5" z="0.3" h="0" p="0" r="0" />
+								<WorldPosition x="256.4" y="-133.5" z="0.3" h="0" p="0" r="0" />
 							</Position>
 						</TeleportAction>
 					</PrivateAction>
@@ -140,7 +156,7 @@
 					<PrivateAction>
 						<TeleportAction>
 							<Position>
-								<WorldPosition x="215.0" y="-133.5" z="0.3" h="0" p="0" r="0" />
+								<WorldPosition x="216.4" y="-133.5" z="0.3" h="0" p="0" r="0" />
 							</Position>
 						</TeleportAction>
 					</PrivateAction>
@@ -149,7 +165,7 @@
 					<PrivateAction>
 						<TeleportAction>
 							<Position>
-								<WorldPosition x="175.0" y="-133.5" z="0.3" h="0" p="0" r="0" />
+								<WorldPosition x="176.4" y="-133.5" z="0.3" h="0" p="0" r="0" />
 							</Position>
 						</TeleportAction>
 					</PrivateAction>
