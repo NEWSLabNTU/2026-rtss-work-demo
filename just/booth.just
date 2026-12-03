@@ -56,6 +56,13 @@ hpc-loss:
 hpc-restore:
     tools/booth/booth.sh hpc-restore
 
+# Inject or clear a fault by hand, through rtss-act (the scenario's path):
+# hpc-lost (S1: Autoware + heartbeat frozen), planner-stuck (S3b: the planning
+# containers frozen), planner-stuck-silent (S3b with Autoware's topic monitors
+# frozen too), clear (thaw all; `booth down` runs it first).
+fault verb:
+    tools/booth/booth.sh fault {{verb}}
+
 # The driver takes over, once (the booth's takeover button; the board's SW1 is not wired in the booth).
 takeover:
     tools/booth/booth.sh takeover

@@ -23,6 +23,8 @@
 #   booth.sh island-flash               build (if needed) and flash the gate image
 #   booth.sh scenario [xosc]            one SSv2 scenario on the laptop (one per ego start)
 #   booth.sh takeover                   the driver's takeover, once (SPACE / SW1 by script)
+#   booth.sh fault <verb>               inject or clear a fault through rtss-act: hpc-lost (S1),
+#                                       planner-stuck, planner-stuck-silent (S3b), clear
 #   booth.sh hpc-loss|hpc-restore       SIGSTOP / SIGCONT the availability gate (the encore)
 #   booth.sh logs <part> [-f]           build/booth/<part>.log (on its host)
 set -uo pipefail
@@ -222,10 +224,12 @@ autoware_up() {
   start orin takeover - just carla takeover "scenario_file:=$REPO/$BOOTH_XOSC"
   gate_rt_check
   start orin rviz "$DISPLAY_ORIN" just carla rviz
-  # The encore's HPC-loss button, pressed by the laptop's SSv2 over UDP.
+  # The fault injector (act_listener.py): the scenario presses it over UDP.
   start orin act - python3 -u tools/booth/act_listener.py --port "$ACT_PORT" --allow "${LAPTOP#*@}"
 }
 autoware_down() {
+  # Thaw first: a frozen process cannot stop. rtss-act also clears on its own stop.
+  if alive orin act; then fault clear; sleep 1; fi
   alive orin takeover && hpc_restore >/dev/null 2>&1  # a SIGSTOPped gate cannot stop
   for p in act rviz takeover ego; do stop orin "$p"; done
 }
@@ -300,6 +304,15 @@ hpc_signal() {
   kill -"$1" "$pid" && say "gate pid $pid: SIG$1"
 }
 hpc_loss() { hpc_signal STOP; }
+# fault <verb>: the same datagram the scenario sends, from this host; the result
+# is in rtss-act's log (act_listener.py lists the verbs).
+fault() {
+  local v="${1:-}"
+  case "$v" in hpc-lost|planner-stuck|planner-stuck-silent|clear) ;; *) die "fault: hpc-lost | planner-stuck | planner-stuck-silent | clear";; esac
+  alive orin act || die "fault: rtss-act is not running (booth.sh up)"
+  printf '%s' "$v" > "/dev/udp/127.0.0.1/$ACT_PORT" || die "fault: send failed"
+  sleep 0.3; tail -n 3 "$REPO/build/booth/act.log" | grep -F "$v" || true
+}
 hpc_restore() { hpc_signal CONT; }
 # takeover: the driver's response, once (what SPACE in `just l3 button` or SW1 sends).
 takeover() { ros10 "timeout 20 ros2 topic pub --once /demo/driver/response std_msgs/msg/Empty '{}'" >/dev/null && say "driver takeover sent"; }
@@ -312,6 +325,7 @@ case "${1:-}" in
   scenario) shift; scenario "$@" ;;
   takeover) takeover ;;
   hpc-loss) hpc_loss ;; hpc-restore) hpc_restore ;;
+  fault) shift; fault "$@" ;;
   logs) shift; logs "$@" ;;
   *) sed -n '2,/^set -uo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
