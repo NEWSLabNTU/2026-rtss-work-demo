@@ -97,7 +97,8 @@ _env cmd:
     # booth's (another domain, its own router); unset, domain 10 and the stock router.
     exec env -i HOME="$HOME" USER="$USER" TERM=dumb \
         PATH=/usr/local/bin:/usr/bin:/bin:$HOME/.cargo/bin:$HOME/.local/bin \
-        CARLA_PORT="${CARLA_PORT:-2000}" \
+        CARLA_PORT="${CARLA_PORT:-2000}" CARLA_HOST="${CARLA_HOST:-localhost}" \
+        ${WORLD_BIND:+WORLD_BIND="$WORLD_BIND"} \
         EGO_ROS_DOMAIN_ID="${EGO_ROS_DOMAIN_ID:-10}" EGO_RMW_IMPLEMENTATION=rmw_zenoh_cpp \
         ${ZENOH_CONFIG_OVERRIDE:+"ZENOH_CONFIG_OVERRIDE=$ZENOH_CONFIG_OVERRIDE"} \
         SAI_ACT_TRIGGER="${SAI_ACT_TRIGGER:-true}" \
@@ -145,10 +146,11 @@ ego-orin *args="":
     args+=" use_sim_time:=true traffic_light_fusion_only:=true publish_ground_truth_objects:=false rviz:=false"
     # The profile's release switch (1.5.0 or 2.1.0: its own components or upstream 2.x's).
     # 2.1.0 ships no packaged models: its data_path is its own (AUTOWARE_DATA, default
-    # build/autoware_data-2.1.0), so no 2.1.0 TensorRT engine lands in 1.5.0's ~/autoware_data.
+    # ~/autoware_data/ml_models, Autoware 1.9+'s default and autoware-download-models' target),
+    # so no 2.1.0 TensorRT engine lands beside 1.5.0's models in ~/autoware_data.
     args+=" autoware_release:={{AUTOWARE_VERSION}}"
     if [ "{{AUTOWARE_VERSION}}" != 1.5.0 ]; then
-        data="${AUTOWARE_DATA:-$PWD/build/autoware_data-{{AUTOWARE_VERSION}}}"; mkdir -p "$data"
+        data="${AUTOWARE_DATA:-$HOME/autoware_data/ml_models}"; mkdir -p "$data"
         args+=" data_path:=$data"
     fi
     args+=" operation_mode_availability_topic:=/system/operation_mode/availability_raw"
@@ -161,8 +163,19 @@ ego-orin *args="":
     # so its setup.bash would source /opt/autoware/1.5.0 again, ahead of 2.1.0: on another
     # release only its local_setup.bash (its packages are launch files and scripts).
     sc_setup="$s/install/setup.bash"; [ "{{AUTOWARE_VERSION}}" = 1.5.0 ] || sc_setup="$s/install/local_setup.bash"
+    # 2.1.0's fix overlay (the same four fixes as scensim's 1.5.0 one, ported to
+    # universe 0.53.0 / core 1.10.0: pose_instability_detector's empty twist range,
+    # blind_spot right turns, NDT step reversal, localization_util pop_old), built by
+    # setup.sh autoware-fixes into AW_FIX_OVERLAY (default ~/aw21-fixes/install).
+    fix21=""
+    if [ "{{AUTOWARE_VERSION}}" = 2.1.0 ]; then
+        fx="${AW_FIX_OVERLAY:-$HOME/aw21-fixes/install}"
+        if [ -f "$fx/local_setup.bash" ]; then fix21="source \"$fx/local_setup.bash\" &&"
+        else echo "carla::ego-orin: WARNING: no 2.1.0 fix overlay at $fx: stock 2.1.0 (pose_instability_detector can die)" >&2; fi
+    fi
     exec just carla::_env "source {{AUTOWARE_PREFIX}}/setup.bash >/dev/null 2>&1 && \
         source \"$s/scripts/autoware_overlay.bash\" && scensim_autoware_overlay_source \"$s/third_party/autoware_overlay\" true && \
+        $fix21 \
         export EGO_L3_WS=\"$ws\" && source \"$PWD/demo/carla/ego-overlay.bash\" && source \"$sc_setup\" && \
         export RMW_IMPLEMENTATION=\$EGO_RMW_IMPLEMENTATION ROS_DOMAIN_ID=\$EGO_ROS_DOMAIN_ID && unset CYCLONEDDS_URI ROS_LOCALHOST_ONLY && \
         echo \"carla::ego-orin: Autoware {{AUTOWARE_VERSION}}, \$RMW_IMPLEMENTATION, domain \$ROS_DOMAIN_ID, args $args\" && \
@@ -276,6 +289,9 @@ acb *args="":
     # separate stack only when a `play_launch launch ... --web-addr <ip>:8082` process
     # exists. Without one, it restarts carla::sim's ego-less stack WITH an ego of its own,
     # a second Autoware on this laptop. 127.0.0.1: the web UI is not exposed on the link.
+    # The world server's sensor-release sockets follow its bind host (scensim world.bind,
+    # WORLD_BIND): loopback unless it serves a LAN address (CARLA as a service).
+    rel=127.0.0.1; case "${WORLD_BIND:-}" in ""|0.0.0.0|127.*) ;; *) rel=$WORLD_BIND;; esac
     web=$(( ${SCENSIM_WEB_PORT:-8080} + 2 ))
     if ss -ltn | awk '{print $4}' | grep -qE "[:.]$web$"; then echo "carla::acb: $web is taken (another ego stack?)" >&2; exit 1; fi
     exec just carla::_env "source /opt/ros/humble/setup.bash && source /opt/autoware/1.5.0/setup.bash >/dev/null 2>&1 && \
@@ -283,7 +299,9 @@ acb *args="":
         export RMW_IMPLEMENTATION=\$EGO_RMW_IMPLEMENTATION ROS_DOMAIN_ID=\$EGO_ROS_DOMAIN_ID && unset CYCLONEDDS_URI ROS_LOCALHOST_ONLY && \
         echo \"carla::acb: \$RMW_IMPLEMENTATION, domain \$ROS_DOMAIN_ID, map $map\" && \
         exec play_launch launch --disable-diagnostics --web-addr 127.0.0.1:$web \
-            --log-dir \"{{SCENSIM_DIR}}/play_log/ego\" \"$PWD/demo/carla/acb-laptop.launch.xml\" map_path:=\"$map\" {{args}}"
+            --log-dir \"{{SCENSIM_DIR}}/play_log/ego\" \"$PWD/demo/carla/acb-laptop.launch.xml\" map_path:=\"$map\" \
+            carla_host:=\"\$CARLA_HOST\" release_notify_endpoint:=tcp://$rel:$(( ${SSV2_PORT:-5555} + 1 )) \
+            release_ack_endpoint:=tcp://$rel:$(( ${SSV2_PORT:-5555} + 2 )) {{args}}"
 
 # The booth's chase view on VIEW_DISPLAY (default :1), full screen: a camera behind the hero
 # with the visitor's HUD (the takeover state and countdown, the island's state with the
@@ -305,13 +323,14 @@ view *args="":
         uv pip install -q -p "$v" "$whl"
     fi
     fs="--fullscreen"; [ "${VIEW_WINDOWED:-0}" = 1 ] && fs=""
+    rel=127.0.0.1; case "${WORLD_BIND:-}" in ""|0.0.0.0|127.*) ;; *) rel=$WORLD_BIND;; esac
     exec env -i HOME="$HOME" USER="$USER" TERM=dumb PATH=/usr/local/bin:/usr/bin:/bin:$HOME/.local/bin \
         DISPLAY="${VIEW_DISPLAY:-:1}" XAUTHORITY="${XAUTHORITY:-/run/user/$(id -u)/gdm/Xauthority}" \
         ZENOH_RUNTIME="(net: (worker_threads: 8))" \
         bash -c 'source /opt/ros/humble/setup.bash && source /opt/autoware/1.5.0/setup.bash >/dev/null 2>&1 && \
             export RMW_IMPLEMENTATION=rmw_zenoh_cpp ROS_DOMAIN_ID=10 && unset CYCLONEDDS_URI ROS_LOCALHOST_ONLY && \
-            exec "$0" demo/carla/chase_view.py "$@"' "$v/bin/python" --port "${CARLA_PORT:-2000}" \
-        --release-notify "tcp://127.0.0.1:$(( ${SSV2_PORT:-5555} + 1 ))" $fs {{args}}
+            exec "$0" demo/carla/chase_view.py "$@"' "$v/bin/python" --host "${CARLA_HOST:-localhost}" --port "${CARLA_PORT:-2000}" \
+        --release-notify "tcp://$rel:$(( ${SSV2_PORT:-5555} + 1 ))" $fs {{args}}
 
 # Read-only probe beside an act: the hero's pose and speed from CARLA every second, and
 # /clock gaps over 200 ms (zenoh, domain 10), as JSON lines with UTC wall stamps in
@@ -324,7 +343,7 @@ probe *args="":
     echo "carla::probe: $out"
     exec just carla::_env "source /opt/ros/humble/setup.bash && \
         export RMW_IMPLEMENTATION=\$EGO_RMW_IMPLEMENTATION ROS_DOMAIN_ID=\$EGO_ROS_DOMAIN_ID && \
-        exec python3 \"$PWD/demo/carla/hero_probe.py\" --out \"$out\" --port \"\$CARLA_PORT\" {{args}}"
+        exec python3 \"$PWD/demo/carla/hero_probe.py\" --out \"$out\" --host \"\$CARLA_HOST\" --port \"\$CARLA_PORT\" {{args}}"
 
 # ---- C8: the proof cast ---------------------------------------------------------
 # One act on the board (run-board.sh --sim carla, args as there: [options] a|b|encore
