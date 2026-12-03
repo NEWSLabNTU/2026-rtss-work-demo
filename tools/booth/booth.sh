@@ -67,6 +67,7 @@ start() {
       -p StandardOutput=append:\"\$PWD/build/booth/$part.log\" -p StandardError=append:\"\$PWD/build/booth/$part.log\" \
       -E PATH=$UNIT_PATH -E HOME=\"\$HOME\" -E USER=\"\$USER\" \
       $( [ "$host" = orin ] && echo "-E AUTOWARE_VERSION=${AUTOWARE_VERSION:-1.5.0}" ) \
+      $( [ "$host" = laptop ] && [ -n "${LIDAR_CHANNELS:-}" ] && echo "-E LIDAR_CHANNELS=$LIDAR_CHANNELS" ) \
       $( [ "$disp" != - ] && echo "-E DISPLAY=$disp" ) \
       /usr/bin/env PATH=$UNIT_PATH $*" || die "$host: could not start rtss-$part"
   say "$host: rtss-$part started"
