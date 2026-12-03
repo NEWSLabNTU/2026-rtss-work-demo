@@ -54,6 +54,7 @@ fi
 
 spec() {
   DL=""; DIR=""; ONNX=(); LAUNCH=""; ARGS=("data_path:=$D"); VARIANT=default; PREC=""
+  SETTLE=""  # log regex a node that ignores build_only prints once it runs on its built engine
   local m="$1"
   case "$V:$m" in
     1.5.0:lidar_centerpoint|1.5.0:lidar_centerpoint_tiny)
@@ -118,7 +119,8 @@ spec() {
       LAUNCH="autoware_camera_streampetr streampetr.launch.xml"; ARGS=("model_path:=$D/$DIR");;
     *:calibration_status_classifier)
       DL=$m; DIR=$m; ONNX=($DIR/calibration_status_classifier.onnx); PREC=fp16
-      LAUNCH="autoware_calibration_status_classifier calibration_status_classifier.launch.xml";;
+      LAUNCH="autoware_calibration_status_classifier calibration_status_classifier.launch.xml"
+      SETTLE='No message received on topic';;  # no build_only: it builds, then waits for cameras
     *:simpl_prediction)
       DL=$m; DIR=$m; ONNX=($DIR/simpl.onnx); PREC=fp32
       LAUNCH="autoware_simpl_prediction simpl.launch.xml";;
@@ -186,7 +188,7 @@ build_one() {
     export ROS_DOMAIN_ID=90 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp ROS_LOCALHOST_ONLY=1
     unset CYCLONEDDS_URI ZENOH_CONFIG_OVERRIDE ZENOH_ROUTER_CONFIG_URI ZENOH_SESSION_CONFIG_URI
     shift; exec ros2 launch "$@"' "$PREFIX" _ $LAUNCH build_only:=true "${ARGS[@]}" >> "$log" 2>&1 &
-  local pid=$! paused=0 active=0 last; last=$(date +%s)
+  local pid=$! paused=0 active=0 settled=0 last; last=$(date +%s)
   CHILD=$pid
   while kill -0 "$pid" 2>/dev/null; do
     sleep 2
@@ -203,6 +205,12 @@ build_one() {
     if [ $paused = 0 ] && grep -qE 'process has (finished cleanly|died)' "$log"; then
       sleep 3; kill -INT -- -"$pid" 2>/dev/null; sleep 5; kill -KILL -- -"$pid" 2>/dev/null; break
     fi
+    # a node without build_only keeps running on the engine it built: stop it once it says so
+    if [ $paused = 0 ] && [ -n "$SETTLE" ] && grep -qE "$SETTLE" "$log" &&
+       [ -n "$(find "$D/$DIR" -name '*.engine' -newer "$marker" 2>/dev/null)" ]; then
+      echo "=== settled: the engine is built and the node runs on it; stopped $(ts)" >> "$log"
+      settled=1; kill -INT -- -"$pid" 2>/dev/null; sleep 5; kill -KILL -- -"$pid" 2>/dev/null; break
+    fi
     if [ $active -ge "$BUILD_TIMEOUT" ]; then
       echo "=== timeout after ${active}s unpaused" >> "$log"; kill -KILL -- -"$pid" 2>/dev/null; break
     fi
@@ -215,7 +223,7 @@ build_one() {
     while IFS= read -r e; do [ -f "$e" ] && engines+=("$e"); done < <(sed -n 's/^engine=//p' "$OUT/$m.result")
   fi
   local status=ok
-  grep -qE 'process has died|timeout after' "$log" && status=fail
+  [ $settled = 0 ] && grep -qE 'process has died|timeout after' "$log" && status=fail
   [ ${#engines[@]} = 0 ] && status=fail
   {
     echo "=== end $(ts)  duration ${dur}s (wall, incl. pauses)  status $status"
