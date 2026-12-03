@@ -277,7 +277,8 @@ scenario() {
   sleep 5
   alive orin act || start orin act - python3 -u tools/booth/act_listener.py --port "$ACT_PORT" --allow "${LAPTOP#*@}"
   # The encore's CustomCommandAction runs $SAI_ACT_TRIGGER hpc-loss on the laptop.
-  on laptop "${LAPTOP_SCENSIM_DIR:+SCENSIM_DIR=$LAPTOP_SCENSIM_DIR }SAI_ACT_TRIGGER=\"python3 -I \$PWD/demo/carla/act_trigger.py udp:$ORIN_IP:$ACT_PORT\" \
+  # The scenario run is not a unit: it gets the laptop-side settings here, as start() gives the units.
+  on laptop "${LAPTOP_SCENSIM_DIR:+SCENSIM_DIR=$LAPTOP_SCENSIM_DIR }${CARLA_VERSION:+CARLA_VERSION=$CARLA_VERSION }${CARLA_HOST:+CARLA_HOST=$CARLA_HOST }${WORLD_BIND:+WORLD_BIND=$WORLD_BIND }${VEHICLE_MODEL:+VEHICLE_MODEL=$VEHICLE_MODEL }SAI_ACT_TRIGGER=\"python3 -I \$PWD/demo/carla/act_trigger.py udp:$ORIN_IP:$ACT_PORT\" \
     OUTPUT_DIR=\$HOME/rtss-runs/\$(date +%m%d-%H%M%S) just carla::scenario '$x'"
 }
 # hpc-loss / hpc-restore by hand: SIGSTOP / SIGCONT the availability gate.
