@@ -257,6 +257,38 @@ run_play_launch() {
   python3 -m pip install --user -q --upgrade "play_launch==$want"
 }
 
+# Autoware 2.1.0's fix overlay: scensim's four 1.5.0 fixes (pose_instability_detector's
+# empty twist range, blind_spot right turns, NDT step reversal, localization_util pop_old)
+# ported to universe 0.53.0 / core 1.10.0, on branches of the NEWSLabNTU forks.
+# carla::ego-orin sources it on 2.1.0 (AW_FIX_OVERLAY, default ~/aw21-fixes/install).
+AW21_FIXES="$HOME/aw21-fixes"
+step autoware-fixes "orin" "Autoware 2.1.0 fix overlay in ~/aw21-fixes (4 packages from NEWSLabNTU forks, ~6 min build)"
+check_autoware_fixes() {
+  local p
+  for p in pose_instability_detector ndt_scan_matcher localization_util behavior_velocity_blind_spot_module; do
+    [ -f "$AW21_FIXES/install/lib/libautoware_$p.so" ] || return 1
+  done
+}
+run_autoware_fixes() {
+  [ -d /opt/autoware/2.1.0 ] || die "autoware-fixes: no /opt/autoware/2.1.0"
+  local r b paths
+  for r in "autoware_universe csb/rtss-fixes-0.53.0 /planning/behavior_velocity_planner/autoware_behavior_velocity_blind_spot_module/ /localization/autoware_pose_instability_detector/" \
+           "autoware_core csb/rtss-fixes-1.10.0 /localization/autoware_ndt_scan_matcher/ /localization/autoware_localization_util/"; do
+    set -- $r; local repo=$1 br=$2; shift 2
+    if [ ! -d "$AW21_FIXES/src/$repo/.git" ]; then
+      git clone -q --filter=blob:none --no-checkout -b "$br" "https://github.com/NEWSLabNTU/$repo.git" "$AW21_FIXES/src/$repo"
+      git -C "$AW21_FIXES/src/$repo" sparse-checkout set --no-cone "$@"
+      git -C "$AW21_FIXES/src/$repo" checkout -q "$br"
+    else
+      git -C "$AW21_FIXES/src/$repo" fetch -q origin "$br" && git -C "$AW21_FIXES/src/$repo" checkout -q "$br" \
+        && git -C "$AW21_FIXES/src/$repo" merge -q --ff-only "origin/$br"
+    fi
+  done
+  (cd "$AW21_FIXES" && env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.local/bin bash -c \
+    'source /opt/ros/humble/setup.bash && source /opt/autoware/2.1.0/setup.bash >/dev/null 2>&1 && \
+     nice -n 10 colcon build --merge-install --base-paths src --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF')
+}
+
 # Autoware's RViz look: /opt/autoware/1.5.0/theme holds a qt5ct.conf template whose
 # `stylesheets=autoware_stylesheet_path` names autoware.qss, and autoware-env sets
 # QT_QPA_PLATFORMTHEME=qt5ct; Autoware's ansible installs the template into
@@ -365,6 +397,39 @@ run_scensim_orin() {
 step autoware-data "orin" "~/autoware_data: Autoware 1.5.0's packaged models mirrored writable (TensorRT engines land there)"
 check_autoware_data() { [ -d "$HOME/autoware_data/lidar_centerpoint" ]; }
 run_autoware_data() { "$SCENSIM_DIR/install/autoware_sim_profile/lib/autoware_sim_profile/setup_autoware_data" /opt/autoware/1.5.0/data "$HOME/autoware_data"; }
+
+# Prebuilt TensorRT engines (tools/models/build-engines.sh on this Orin: TensorRT 10.3.0.30,
+# L4T R36.5), one GitHub release per Autoware version. A node loads an engine that exists
+# next to its onnx instead of compiling one (minutes to hours). The release's MANIFEST says
+# where each asset goes under data_path (column 5) and its sha256 (column 6). The models
+# themselves come from the release's autoware-download-models.
+ENGINES_REPO=NEWSLabNTU/2026-rtss-work-demo
+ENGINES_TAG="engines-orin-jp62-aw$AUTOWARE_VERSION"
+# data_path: 1.5.0 ~/autoware_data (step autoware-data), 2.x ~/autoware_data/ml_models (the
+# downloader's default); AUTOWARE_DATA overrides, as for just carla::ego-orin.
+if [ "$AUTOWARE_VERSION" = 1.5.0 ]; then ENGINES_DATA="${AUTOWARE_DATA:-$HOME/autoware_data}"
+else ENGINES_DATA="${AUTOWARE_DATA:-$HOME/autoware_data/ml_models}"; fi
+ENGINES_CACHE="$HOME/.cache/rtss-setup/$ENGINES_TAG"
+step autoware-engines "orin" "Autoware $AUTOWARE_VERSION models + prebuilt TensorRT engines (release $ENGINES_TAG) in $ENGINES_DATA"
+check_autoware_engines() {
+  local m="$ENGINES_CACHE/MANIFEST" rel sum
+  [ -f "$m" ] || return 1
+  "$AUTOWARE_PREFIX/bin/autoware-download-models" --verify --dir "$ENGINES_DATA" >/dev/null 2>&1 || return 1
+  while IFS=$'\t' read -r _ _ _ _ rel sum _; do
+    [ "$(sha256sum "$ENGINES_DATA/$rel" 2>/dev/null | cut -d' ' -f1)" = "$sum" ] || return 1
+  done < <(grep -v '^#' "$m")
+}
+run_autoware_engines() {
+  have gh || die "autoware-engines needs gh (GitHub CLI)"
+  "$AUTOWARE_PREFIX/bin/autoware-download-models" --dir "$ENGINES_DATA"
+  mkdir -p "$ENGINES_CACHE"
+  gh release download "$ENGINES_TAG" -R "$ENGINES_REPO" -D "$ENGINES_CACHE" --clobber
+  (cd "$ENGINES_CACHE" && sha256sum -c --quiet SHA256SUMS) || die "$ENGINES_TAG: SHA256SUMS mismatch"
+  local asset rel
+  while IFS=$'\t' read -r _ _ _ asset rel _; do
+    install -m 0644 -D "$ENGINES_CACHE/$asset" "$ENGINES_DATA/$rel"
+  done < <(grep -v '^#' "$ENGINES_CACHE/MANIFEST")
+}
 
 step linger "orin laptop" "systemd user linger, so the booth's rtss-* units run without a desktop login"
 check_linger() { loginctl show-user "$USER" -p Linger 2>/dev/null | grep -qx 'Linger=yes'; }

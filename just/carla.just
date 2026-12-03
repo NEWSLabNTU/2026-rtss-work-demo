@@ -153,6 +153,18 @@ ego-orin *args="":
         data="${AUTOWARE_DATA:-$HOME/autoware_data/ml_models}"; mkdir -p "$data"
         args+=" data_path:=$data"
     fi
+    # LiDAR object detection: CenterPoint (TensorRT, fp16) by default, from the engines
+    # tools/models/build-engines.sh builds (setup.sh autoware-engines fetches them).
+    # Without its engine, a node would build it at launch (5-10 min) and Autoware would
+    # not start in time: fall back to clustering. LIDAR_DETECTION_MODEL=clustering keeps
+    # the demo's earlier perception.
+    ldm="${LIDAR_DETECTION_MODEL:-centerpoint}"
+    if [ "$ldm" = centerpoint ]; then
+        if [ "{{AUTOWARE_VERSION}}" = 1.5.0 ]; then eng="$HOME/autoware_data/lidar_centerpoint/pts_backbone_neck_head_centerpoint.engine"
+        else eng="$data/lidar_centerpoint/base/pts_backbone_neck_head.engine"; fi
+        [ -f "$eng" ] || { echo "carla::ego-orin: WARNING: no CenterPoint engine at $eng: lidar_detection_model:=clustering" >&2; ldm=clustering; }
+    fi
+    args+=" lidar_detection_model:=$ldm"
     args+=" operation_mode_availability_topic:=/system/operation_mode/availability_raw"
     args+=" l3_diagnostic_graph_path:=$ws/{{CARLA_GRAPH}} ${CARLA_EGO_ARGS:-} {{args}}"
     log_dir="$PWD/build/carla-ego-orin/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$log_dir"
@@ -202,6 +214,18 @@ ego:
     # then acb_launch carla_simulator.launch.xml's; CARLA_EGO_ARGS last, so they win
     ws="$PWD/{{L3_HOST_WS}}/install"
     args="overlay:=$PWD/demo/carla/ego-overlay.bash container_mode:=observable"
+    # LiDAR object detection: CenterPoint (TensorRT, fp16) by default, from the engines
+    # tools/models/build-engines.sh builds (setup.sh autoware-engines fetches them).
+    # Without its engine, a node would build it at launch (5-10 min) and Autoware would
+    # not start in time: fall back to clustering. LIDAR_DETECTION_MODEL=clustering keeps
+    # the demo's earlier perception.
+    ldm="${LIDAR_DETECTION_MODEL:-centerpoint}"
+    if [ "$ldm" = centerpoint ]; then
+        if [ "{{AUTOWARE_VERSION}}" = 1.5.0 ]; then eng="$HOME/autoware_data/lidar_centerpoint/pts_backbone_neck_head_centerpoint.engine"
+        else eng="$data/lidar_centerpoint/base/pts_backbone_neck_head.engine"; fi
+        [ -f "$eng" ] || { echo "carla::ego-orin: WARNING: no CenterPoint engine at $eng: lidar_detection_model:=clustering" >&2; ldm=clustering; }
+    fi
+    args+=" lidar_detection_model:=$ldm"
     args+=" operation_mode_availability_topic:=/system/operation_mode/availability_raw"
     args+=" l3_diagnostic_graph_path:=$ws/{{CARLA_GRAPH}} ${CARLA_EGO_ARGS:-}"
     exec just carla::_env "echo \"carla::ego: \$EGO_RMW_IMPLEMENTATION, domain \$EGO_ROS_DOMAIN_ID\"; echo \"carla::ego: args $args\"; exec just -f \"{{SCENSIM_DIR}}/justfile\" ego-av play_launch_args:=\"-c $PWD/demo/carla/play_launch.yaml\" $args"
