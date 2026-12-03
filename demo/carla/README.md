@@ -584,3 +584,30 @@ camera the dashboard attaches to the CARLA vehicle whose role_name is
     the SUMMARY reads `trace <used> of <buffer> B over <s> s, re-armed <s>
     s before the ODD exit (go -> ack <ms> ms)`. The encore keeps the
     first-drive re-arm (its fault is the trigger itself; 20 s, 12 KB).
+
+## CARLA as a service: the laptop's simulator over the LAN (scensim issue 261)
+
+The laptop serves the simulation through scensim's own interface: CARLA plus scensim's
+world server, which binds its world protocol (and the sensor-release channel) to the
+LAN address instead of loopback. scensim main 30d64e8d / scensim_carla_world 95265349
+(issue 261) has the `world.bind` setting; the booth's ~/scensim (v0.2.1) does not.
+
+```sh
+# every laptop client dials CARLA by address (T1), the world server serves the LAN (T2)
+LAPTOP_SCENSIM_DIR=/home/user/scensim-lan CARLA_HOST=192.168.71.1 WORLD_BIND=192.168.71.1 \
+    just booth::up
+```
+
+Unset, all three keep today's behaviour (localhost, loopback, ~/scensim). acb and the chase
+view dial the sensor-release channel on WORLD_BIND unless it is empty, 0.0.0.0 or
+loopback. The world protocol has no authentication: bind it only on the booth link.
+
+Checked 2026-12-03, act a each, Autoware 1.5.0, CARLA 0.9.16 (the laptop's socket
+sampler, every 2 s, ~/rtss-runs/ss-t1t2-1159.log):
+- T1 (CARLA_HOST): zero clients of 127.0.0.1:2000; acb_bridge, scensim_carla_world and
+  the chase view all on 192.168.71.1:2000. Takeover 6.6 s, junit 0/0.
+- T2 (+ WORLD_BIND): world REP 192.168.71.1:5591 and release 192.168.71.1:5556/5557 only;
+  scenario_world_bridge, acb_bridge and the view dial them from 192.168.71.1, no loopback
+  client. Takeover 5.6 s, junit 0/0.
+Not done: running the scenario side (SSv2 + scenario_world_bridge) on another host; it
+needs an aarch64 build of those for the Orin (no CARLA client library needed).
