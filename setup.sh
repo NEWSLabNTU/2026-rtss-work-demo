@@ -453,7 +453,15 @@ check_autoware_engines() {
 }
 run_autoware_engines() {
   have gh || die "autoware-engines needs gh (GitHub CLI)"
-  "$AUTOWARE_PREFIX/bin/autoware-download-models" --dir "$ENGINES_DATA"
+  # The models: only if they don't verify yet, and from the installed autoware-data
+  # tree when this release ships one (1.5.0: /opt/autoware/1.5.0/data, offline links).
+  # A download replaces a model the mirror linked and deletes the engine beside it
+  # (the downloader's stale-engine rule), so never download over a verified tree.
+  local dl="$AUTOWARE_PREFIX/bin/autoware-download-models"
+  if ! "$dl" --verify --dir "$ENGINES_DATA" >/dev/null 2>&1; then
+    if [ -d "$AUTOWARE_PREFIX/data" ]; then "$dl" --dir "$ENGINES_DATA" --link-from "$AUTOWARE_PREFIX/data"
+    else "$dl" --dir "$ENGINES_DATA"; fi
+  fi
   mkdir -p "$ENGINES_CACHE"
   gh release download "$ENGINES_TAG" -R "$ENGINES_REPO" -D "$ENGINES_CACHE" --clobber
   (cd "$ENGINES_CACHE" && sha256sum -c --quiet SHA256SUMS) || die "$ENGINES_TAG: SHA256SUMS mismatch"
