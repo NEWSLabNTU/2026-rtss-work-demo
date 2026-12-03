@@ -38,13 +38,15 @@ DISPLAY_LAPTOP="${BOOTH_DISPLAY_LAPTOP:-:1}"
 # (IslandOddPolygon, IslandOddMaxSpeed); without one it bounds the speed only.
 BOOTH_XOSC="${BOOTH_XOSC:-demo/carla/scenarios/town01_island_takeover.xosc}"
 ACT_PORT="${BOOTH_ACT_PORT:-7470}"
-# BOOTH_PROFILE=carla10: the CARLA 1.0 + Autoware 2.1.0 demo (proof run 2026-12-03) in one
-# switch; each variable set by hand still wins. Unset: CARLA 0.9.16 + Autoware 1.5.0.
-if [ "${BOOTH_PROFILE:-}" = carla10 ]; then
-  export CARLA_VERSION="${CARLA_VERSION:-1.0}" AUTOWARE_VERSION="${AUTOWARE_VERSION:-2.1.0}" \
-         VEHICLE_MODEL="${VEHICLE_MODEL:-tesla_model3_carla_1_0}" ORIN_SCENSIM_DIR="${ORIN_SCENSIM_DIR:-$HOME/scensim-main}"
-elif [ -n "${BOOTH_PROFILE:-}" ]; then
-  echo "booth: unknown BOOTH_PROFILE '$BOOTH_PROFILE' (carla10, or unset)" >&2; exit 2
+# The platform is CARLA 1.0 + Autoware 2.1.0 (the recipes' defaults; the Orin's
+# ~/scensim-carla10 and the laptop's hold scensim main with CARLA 1.0's vehicle model).
+# BOOTH_PROFILE=legacy: CARLA 0.9.16 + Autoware 1.5.0 (v0.2.1's ~/scensim), the fallback;
+# each variable set by hand still wins. (carla10 is accepted: it is the default.)
+if [ "${BOOTH_PROFILE:-}" = legacy ]; then
+  export CARLA_VERSION="${CARLA_VERSION:-0.9.16}" AUTOWARE_VERSION="${AUTOWARE_VERSION:-1.5.0}" \
+         VEHICLE_MODEL="${VEHICLE_MODEL:-tesla_model3}" ORIN_SCENSIM_DIR="${ORIN_SCENSIM_DIR:-$HOME/scensim}"
+elif [ -n "${BOOTH_PROFILE:-}" ] && [ "$BOOTH_PROFILE" != carla10 ]; then
+  echo "booth: unknown BOOTH_PROFILE '$BOOTH_PROFILE' (legacy, or unset)" >&2; exit 2
 fi
 # Laptop-side settings passed to its units (unset: the defaults): LIDAR_CHANNELS (carla::acb),
 # CARLA_HOST and WORLD_BIND (CARLA as a service, scensim issue 261), LAPTOP_SCENSIM_DIR
@@ -80,7 +82,8 @@ start() {
       -p KillMode=control-group -p KillSignal=SIGINT -p TimeoutStopSec=20 -p SendSIGKILL=yes \
       -p StandardOutput=append:\"\$PWD/build/booth/$part.log\" -p StandardError=append:\"\$PWD/build/booth/$part.log\" \
       -E PATH=$UNIT_PATH -E HOME=\"\$HOME\" -E USER=\"\$USER\" \
-      $( [ "$host" = orin ] && echo "-E AUTOWARE_VERSION=${AUTOWARE_VERSION:-1.5.0}" ) \
+      $( [ "$host" = orin ] && echo "-E AUTOWARE_VERSION=${AUTOWARE_VERSION:-2.1.0}" ) \
+      $( [ "$host" = orin ] && [ -n "${CARLA_VERSION:-}" ] && echo "-E CARLA_VERSION=$CARLA_VERSION" ) \
       $( [ "$host" = orin ] && [ -n "${ORIN_SCENSIM_DIR:-}" ] && echo "-E SCENSIM_DIR=$ORIN_SCENSIM_DIR" ) \
       $( [ -n "${VEHICLE_MODEL:-}" ] && echo "-E VEHICLE_MODEL=$VEHICLE_MODEL" ) \
       $( [ "$host" = laptop ] && for v in LIDAR_CHANNELS CARLA_HOST WORLD_BIND CARLA_VERSION; do \

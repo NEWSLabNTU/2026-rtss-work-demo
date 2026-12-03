@@ -4,13 +4,13 @@ ISLAND := "third-party/safety-island"
 NROS_ROOT := justfile_directory() / ISLAND / "third-party/nano-ros"
 # RViz needs an X display; the demo box runs TurboVNC on :1 (`vncserver :1`).
 VNC_DISPLAY := env("VNC_DISPLAY", ":1")
-# The Autoware release the Orin side runs on: 1.5.0 (the booth's, the default) or 2.1.0.
+# The Autoware release the Orin side runs on: 2.1.0 (the platform, the default) or 1.5.0 (the fallback).
 #   AUTOWARE_VERSION=2.1.0 just l3::host-ws          the overlay, built against 2.1.0
 #   AUTOWARE_VERSION=2.1.0 just carla::ego-orin      Autoware 2.1.0 (and carla::takeover)
 # Each release has its own host overlay: the demo's launch shadows differ per release
 # (tier4_control_launch on 1.5.0, autoware_control_launch on 2.1.0; tier4_system_launch's
 # system.launch.xml per release, see its CMakeLists.txt).
-AUTOWARE_VERSION := env("AUTOWARE_VERSION", "1.5.0")
+AUTOWARE_VERSION := env("AUTOWARE_VERSION", "2.1.0")
 AUTOWARE_PREFIX := if AUTOWARE_VERSION == "1.5.0" { "/opt/autoware/1.5.0" } else if AUTOWARE_VERSION == "2.1.0" { "/opt/autoware/2.1.0" } else { error("AUTOWARE_VERSION is 1.5.0 or 2.1.0, not " + AUTOWARE_VERSION) }
 # The host overlay (demo packages + takeover_demo), built by l3::host-ws; carla sources it.
 # 1.5.0 keeps the booth's path; 2.1.0 builds into build/l3-host-ws-2.1.0.

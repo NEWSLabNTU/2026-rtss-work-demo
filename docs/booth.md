@@ -83,21 +83,21 @@ git clone https://github.com/NEWSLabNTU/2026-rtss-work-demo.git && cd 2026-rtss-
 The Orin also needs the laptop reachable (`ssh user@192.168.71.1` with a key) for the map copy
 and for `booth-*`. Flash the board once: `just booth::island-flash`.
 
-## The CARLA 1.0 + Autoware 2.1.0 demo
+## Platform: CARLA 1.0 + Autoware 2.1.0 (the default), and the fallback
 
 ```sh
-BOOTH_PROFILE=carla10 just booth::up          # CARLA 1.0 (Medium) + Autoware 2.1.0
-BOOTH_PROFILE=carla10 just booth::scenario    # each act, as above
-just booth::down
+just booth::up                                # CARLA 1.0 (Medium) + Autoware 2.1.0
+BOOTH_PROFILE=legacy just booth::up           # the fallback: CARLA 0.9.16 + Autoware 1.5.0
 ```
 
-`BOOTH_PROFILE=carla10` sets `CARLA_VERSION=1.0`, `AUTOWARE_VERSION=2.1.0`,
-`VEHICLE_MODEL=tesla_model3_carla_1_0` (CARLA 1.0's body) and `ORIN_SCENSIM_DIR=~/scensim-main`;
-any of them set by hand wins. Unset, the booth is CARLA 0.9.16 + Autoware 1.5.0.
-All three acts and a proof run pass on it (2026-12-03, `build/proof/1203-c10-aw21/`).
+The recipes default to `CARLA_VERSION=1.0`, `AUTOWARE_VERSION=2.1.0`,
+`VEHICLE_MODEL=tesla_model3_carla_1_0` (CARLA 1.0's body) and scensim main in
+~/scensim-carla10 on both hosts. `BOOTH_PROFILE=legacy` switches all four back (v0.2.1's
+~/scensim); any of them set by hand wins. All three acts and a proof run pass on the
+platform (2026-12-03, `build/proof/1203-c10-aw21/`) and on the fallback (`build/proof/1203/`).
 
-What it needs beyond the default booth:
-- Orin: `./setup.sh --run scensim-main` (scensim main in ~/scensim-main: the 1.0 vehicle model),
+What the platform needs (the fallback needs the steps for 1.5.0, 0.9.16 and ~/scensim):
+- Orin: `./setup.sh --run scensim-main` (scensim main in ~/scensim-carla10: the 1.0 vehicle model),
   `autoware-fixes` (2.1.0's fix overlay), `autoware-engines` (CenterPoint's TensorRT engines).
 - Laptop: CARLA 1.0 + AdditionalMaps in ~/carla-1.0 and scensim main built with
   `--features carla-10` in ~/scensim-carla10 (see demo/carla/README.md, "CARLA 1.0").
