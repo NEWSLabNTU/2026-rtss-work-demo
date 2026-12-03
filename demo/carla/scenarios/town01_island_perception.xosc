@@ -17,7 +17,7 @@
 		<ParameterDeclaration name="IslandOddPolygon" parameterType="string" value="330.0,-138.0;240.0,-138.0;240.0,-126.0;330.0,-126.0" />
 		<ParameterDeclaration name="IslandOddMaxSpeed" parameterType="double" value="30.0" />
 	</ParameterDeclarations>
-	<CatalogLocations><VehicleCatalog><Directory path="$(find-pkg-share sim_vehicle_spec)/catalogs" /></VehicleCatalog></CatalogLocations>
+	<CatalogLocations><VehicleCatalog><Directory path="$(env SCENSIM_VEHICLES)" /></VehicleCatalog></CatalogLocations>
 	<RoadNetwork>
 		<LogicFile filepath="$(env CARLA_MAPS)/Town01" />
 	</RoadNetwork>

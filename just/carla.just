@@ -65,8 +65,14 @@ SCENSIM_REF := "v0.2.1"
 SCENSIM_SHA := "72939722844ac0811959bbbf85f360a119944427"
 # The scensim checkout; default: a sibling `scensim` of this repo. CSB_DIR, the
 # old name, is still read when SCENSIM_DIR is not set.
-SCENSIM_DIR := env("SCENSIM_DIR", env("CSB_DIR", parent_directory(justfile_directory()) / "scensim"))
+# CARLA_VERSION: 0.9.16 (the booth's, default) or 1.0 (the CARLA 1.0 profile: CARLA10_DIR,
+# a scensim tree built with carla-10 (default ~/scensim-carla10), the 1.0 body
+# tesla_model3_carla_1_0 and its catalog, the spec's physics, a 64-channel top lidar, quality
+# CARLA_QUALITY (default Medium), booted straight into Town01_Opt). README, "CARLA 1.0".
+CARLA_VERSION := env("CARLA_VERSION", "0.9.16")
+SCENSIM_DIR := env("SCENSIM_DIR", env("CSB_DIR", if CARLA_VERSION == "1.0" { home_directory() / "scensim-carla10" } else { parent_directory(justfile_directory()) / "scensim" }))
 CARLA_DIR := env("CARLA_DIR", home_directory() + "/carla-0.9.16")
+CARLA10_DIR := env("CARLA10_DIR", home_directory() + "/carla-1.0")
 # The demo's diagnostic graph, per release (2.1.0's is rebased on the profile's 2.0.0 graph)
 CARLA_GRAPH := "share/tier4_system_launch/config/diagnostics/autoware-carla-l3" + (if AUTOWARE_VERSION == "1.5.0" { "" } else { "-" + AUTOWARE_VERSION }) + ".yaml"
 
@@ -99,18 +105,38 @@ _env cmd:
         PATH=/usr/local/bin:/usr/bin:/bin:$HOME/.cargo/bin:$HOME/.local/bin \
         CARLA_PORT="${CARLA_PORT:-2000}" CARLA_HOST="${CARLA_HOST:-localhost}" \
         ${WORLD_BIND:+WORLD_BIND="$WORLD_BIND"} \
+        CARLA_VERSION="{{CARLA_VERSION}}" ${SCENSIM_VEHICLES:+SCENSIM_VEHICLES="$SCENSIM_VEHICLES"} \
         EGO_ROS_DOMAIN_ID="${EGO_ROS_DOMAIN_ID:-10}" EGO_RMW_IMPLEMENTATION=rmw_zenoh_cpp \
         ${ZENOH_CONFIG_OVERRIDE:+"ZENOH_CONFIG_OVERRIDE=$ZENOH_CONFIG_OVERRIDE"} \
         SAI_ACT_TRIGGER="${SAI_ACT_TRIGGER:-true}" \
         ZENOH_RUNTIME="(net: (worker_threads: 8))" \
         bash -c '{{cmd}}'
 
-# CARLA 0.9.16 offscreen on the NVIDIA card, Town01 at boot (blocks). C1
+# CARLA offscreen on the NVIDIA card (blocks). C1
+# 0.9.16: Town01 at boot. 1.0: CARLA_QUALITY (default Medium), booted straight into
+# Town01_Opt. CARLA 1.0 boots Town10HD_Opt (its DefaultEngine.ini), and a load_world to
+# Town01_Opt holds both towns on the GPU during the switch: Low peaked at 7.3 GB of the
+# 8 GB, Medium and High ran out of memory. Booted in Town01_Opt, with the booth's sensors
+# and the chase view: Low 5.3, Medium 6.7, High 7.5 GB. The boot map is a per-user
+# Engine.ini setting, written before every start (UE deletes that file when it exits);
+# a positional map, -ini: and -ExecCmds have no effect in the Shipping build.
 server:
     #!/usr/bin/env bash
     if ss -ltn | awk '{print $4}' | grep -qE "[:.]${CARLA_PORT:-2000}$"; then echo "carla::server: ${CARLA_PORT:-2000} is already listening"; exit 1; fi
-    exec env -u DISPLAY CARLA_DIR="{{CARLA_DIR}}" \
-        "{{SCENSIM_DIR}}/src/autoware_carla_bridge/third_party/carla/run.sh" map:=Town01 render:=offscreen
+    case "{{CARLA_VERSION}}" in
+    0.9.16)
+        exec env -u DISPLAY CARLA_DIR="{{CARLA_DIR}}" \
+            "{{SCENSIM_DIR}}/src/autoware_carla_bridge/third_party/carla/run.sh" map:=Town01 render:=offscreen ;;
+    1.0)
+        [ -x "{{CARLA10_DIR}}/CarlaUnreal.sh" ] || { echo "carla::server: no CARLA 1.0 at {{CARLA10_DIR}} (set CARLA10_DIR)" >&2; exit 1; }
+        cfg="$HOME/.config/Epic/CarlaUnreal/Saved/Config/Linux"; mkdir -p "$cfg"
+        m=/Game/Carla/Maps/Town01_Opt.Town01_Opt
+        printf '; written by `just carla::server` (CARLA_VERSION=1.0): boot Town01_Opt, no town switch\n[/Script/EngineSettings.GameMapsSettings]\nGameDefaultMap=%s\nServerDefaultMap=%s\n' "$m" "$m" > "$cfg/Engine.ini"
+        echo "carla::server: CARLA 1.0, ${CARLA_QUALITY:-Medium}, port ${CARLA_PORT:-2000}, booting Town01_Opt"
+        exec env -u DISPLAY "{{CARLA10_DIR}}/CarlaUnreal.sh" -RenderOffScreen -nosound \
+            -quality-level="${CARLA_QUALITY:-Medium}" -carla-rpc-port="${CARLA_PORT:-2000}" ;;
+    *) echo "carla::server: CARLA_VERSION={{CARLA_VERSION}}: 0.9.16 or 1.0" >&2; exit 1 ;;
+    esac
 
 # scensim's simulation side: world server + bridge + agent relay, no ego, Cyclone domain 9 (blocks).
 # vehicle_physics:=none: CARLA's blueprint physics, as the demo ran before scensim's
@@ -118,8 +144,12 @@ server:
 # 4.17 m/s to 7.06 m/s under a -1.0 m/s^2 command and SSv2 ended the act scenarios
 # (README, "scensim v0.2.1"). autoware_overlay:=false: no Autoware starts here, and
 # scensim after v0.2.1 refuses to run without its fix overlay unless told (issue 262). C1
+# CARLA_VERSION=1.0: the spec's physics (scensim's default; its world server built for 1.0
+# applies carla_physics_1.0.yaml), which the 1.0 body's Autoware model and pedal maps match.
 sim:
-    just carla::_env 'exec just -f "{{SCENSIM_DIR}}/justfile" run ego_launch:=none vehicle_physics:=none autoware_overlay:=false'
+    #!/usr/bin/env bash
+    phys="vehicle_physics:=none"; [ "{{CARLA_VERSION}}" = 1.0 ] && phys=""
+    exec just carla::_env "exec just -f \"{{SCENSIM_DIR}}/justfile\" run ego_launch:=none $phys autoware_overlay:=false"
 
 # The Autoware half of the ego on the AGX Orin (blocks; two-host). scensim's `just ego-av`
 # without acb_bridge and the vehicle agent, which run on the laptop (`just carla::acb`):
@@ -244,9 +274,15 @@ takeover *args="":
     just l3::_host 'source demo/l3/container/bin/l3-env; exec play_launch launch --disable-web-ui --disable-diagnostics --interception off --log-dir "$L3_LOG_DIR/takeover" --sched "$(ros2 pkg prefix takeover_demo)/share/takeover_demo/launch/takeover.system.posix.yaml" --sched-apply warn takeover_demo takeover.launch.xml driver_button:=false hold_on_clock_stall:=true viz:=true {{args}}'
 
 # One SSv2 scenario against the zenoh ego (scensim `just scenario-direct`; junit in $OUTPUT_DIR, default /tmp). C1
+# The demo's scenarios take the ego from $(env SCENSIM_VEHICLES): sim_vehicle_spec's catalog of
+# the CARLA's body (0.9.16: catalogs/, 1.0: catalogs/carla-1.0/), which scensim's bridge checks.
 scenario xosc:
     #!/usr/bin/env bash
     x="$(realpath "{{xosc}}")"; out="${OUTPUT_DIR:-/tmp}"
+    cat="{{SCENSIM_DIR}}/install/sim_vehicle_spec/share/sim_vehicle_spec/catalogs"
+    [ "{{CARLA_VERSION}}" = 1.0 ] && cat="$cat/carla-1.0"
+    [ -f "$cat/vehicles.xosc" ] || { echo "carla::scenario: no vehicle catalog at $cat" >&2; exit 1; }
+    export SCENSIM_VEHICLES="${SCENSIM_VEHICLES:-$cat}"
     exec just carla::_env "exec just -f \"{{SCENSIM_DIR}}/justfile\" scenario-direct \"$x\" output_directory:=\"$out\""
 
 # The island's two always-on outputs (mrm_state NORMAL, emergency control_cmd) for a run with NO island (blocks). C1
@@ -326,10 +362,26 @@ acb *args="":
     # LIDAR_CHANNELS (1-128; unset or 128 = the spec's 128): a lighter top lidar, for CARLA 1.0
     # at Low on the 8 GB GPU. acb_bridge gets a derived copy of the car's carla_sensors.yaml
     # (same spec_hash; points per second scale with the channels): demo/carla/lidar_variant.py.
+    # CARLA_VERSION=1.0: the 1.0 body (VEHICLE_MODEL default tesla_model3_carla_1_0) on the
+    # spec's physics, which the world server applies and acb verifies (carla_physics names
+    # generated/tesla_model3/carla_physics.yaml; a carla-10 build reads its _1.0 sibling); its
+    # pedal maps and spec_hash from <model>_description; the sensors are the spec's (one set
+    # for both bodies), the top lidar at 64 channels unless LIDAR_CHANNELS says otherwise
+    # (1.0 at 20 Hz: 128 ch leaves no tick margin on this laptop, 64 ch ~22 ms).
+    extra="carla_port:=${CARLA_PORT:-2000}"
+    if [ "{{CARLA_VERSION}}" = 1.0 ]; then
+        vm="${VEHICLE_MODEL:-tesla_model3_carla_1_0}"
+        d="{{SCENSIM_DIR}}/install/${vm}_description/share/${vm}_description/config"
+        [ -f "$d/spec_hash.yaml" ] || { echo "carla::acb: no ${vm}_description in {{SCENSIM_DIR}} (a scensim built with carla-10)" >&2; exit 1; }
+        spec="{{SCENSIM_DIR}}/install/sim_vehicle_spec/share/sim_vehicle_spec/generated/tesla_model3"
+        LIDAR_CHANNELS="${LIDAR_CHANNELS:-64}"
+        extra="$extra vehicle_model:=$vm carla_physics:=$spec/carla_physics.yaml carla_physics_mode:=verify accel_map_path:=$d/accel_map.csv brake_map_path:=$d/brake_map.csv"
+        [ "$LIDAR_CHANNELS" = 128 ] && extra="$extra vehicle_config:=$spec/carla_sensors.yaml"
+    fi
     vcfg=""
     if [ -n "${LIDAR_CHANNELS:-}" ] && [ "${LIDAR_CHANNELS}" != 128 ]; then
         base="{{SCENSIM_DIR}}/src/sim_vehicle_spec/generated/tesla_model3/carla_sensors.yaml"
-        vcfg="{{justfile_directory()}}/build/carla_sensors-lidar${LIDAR_CHANNELS}.yaml"
+        vcfg="{{justfile_directory()}}/build/carla_sensors-{{CARLA_VERSION}}-lidar${LIDAR_CHANNELS}.yaml"
         mkdir -p "{{justfile_directory()}}/build"
         python3 "{{justfile_directory()}}/demo/carla/lidar_variant.py" "$base" "$LIDAR_CHANNELS" "$vcfg" | sed 's/^/carla::acb: /' || exit 1
         vcfg="vehicle_config:=$vcfg"
@@ -341,7 +393,7 @@ acb *args="":
         exec play_launch launch --disable-diagnostics --web-addr 127.0.0.1:$web \
             --log-dir \"{{SCENSIM_DIR}}/play_log/ego\" \"$PWD/demo/carla/acb-laptop.launch.xml\" map_path:=\"$map\" \
             carla_host:=\"\$CARLA_HOST\" release_notify_endpoint:=tcp://$rel:$(( ${SSV2_PORT:-5555} + 1 )) \
-            release_ack_endpoint:=tcp://$rel:$(( ${SSV2_PORT:-5555} + 2 )) $vcfg {{args}}"
+            release_ack_endpoint:=tcp://$rel:$(( ${SSV2_PORT:-5555} + 2 )) $extra $vcfg {{args}}"
 
 # The booth's chase view on VIEW_DISPLAY (default :1), full screen: a camera behind the hero
 # with the visitor's HUD (the takeover state and countdown, the island's state with the
@@ -354,10 +406,12 @@ acb *args="":
 view *args="":
     #!/usr/bin/env bash
     set -e
-    v="{{justfile_directory()}}/build/carla-view-venv"
+    v="{{justfile_directory()}}/build/carla-view-venv"; cdir="{{CARLA_DIR}}"
+    # CARLA 1.0 needs its own client (a 0.9.16 client fails on a 1.0 server): its own venv
+    [ "{{CARLA_VERSION}}" = 1.0 ] && v="$v-1.0" && cdir="{{CARLA10_DIR}}"
     if [ ! -x "$v/bin/python" ] || ! "$v/bin/python" -c 'import carla, pygame, numpy, zmq' 2>/dev/null; then
-        whl=$(ls "{{CARLA_DIR}}"/PythonAPI/carla/dist/carla-0.9.16-cp310-*.whl 2>/dev/null | head -1)
-        [ -n "$whl" ] || { echo "carla::view: no CARLA 0.9.16 cp310 wheel under {{CARLA_DIR}}/PythonAPI/carla/dist" >&2; exit 1; }
+        whl=$(ls "$cdir"/PythonAPI/carla/dist/carla-{{CARLA_VERSION}}-cp310-*.whl 2>/dev/null | head -1)
+        [ -n "$whl" ] || { echo "carla::view: no CARLA {{CARLA_VERSION}} cp310 wheel under $cdir/PythonAPI/carla/dist" >&2; exit 1; }
         python3 -c 'import pygame, numpy, zmq' 2>/dev/null || { echo "carla::view: needs python3-pygame, python3-numpy and python3-zmq (apt)" >&2; exit 1; }
         uv venv -q --system-site-packages -p /usr/bin/python3.10 "$v"
         uv pip install -q -p "$v" "$whl"
@@ -375,15 +429,21 @@ view *args="":
 # Read-only probe beside an act: the hero's pose and speed from CARLA every second, and
 # /clock gaps over 200 ms (zenoh, domain 10), as JSON lines with UTC wall stamps in
 # build/probe/<UTC time>.jsonl (blocks; Ctrl-C ends it). No spawn, no control.
-# Needs `import carla` in the system python3 (CARLA's cp310 wheel, pip --user). two-host
+# Needs `import carla` in the system python3 (CARLA's cp310 wheel, pip --user); CARLA_VERSION=1.0:
+# the 1.0 client in build/carla-view-venv-1.0 (`just carla::view` makes it). two-host
 probe *args="":
     #!/usr/bin/env bash
+    py=python3
+    if [ "{{CARLA_VERSION}}" = 1.0 ]; then
+        py="{{justfile_directory()}}/build/carla-view-venv-1.0/bin/python"
+        [ -x "$py" ] || { echo "carla::probe: no CARLA 1.0 client venv: run just carla::view once (CARLA_VERSION=1.0)" >&2; exit 1; }
+    fi
     mkdir -p build/probe
     out="$PWD/build/probe/$(date -u +%Y%m%dT%H%M%SZ).jsonl"
     echo "carla::probe: $out"
     exec just carla::_env "source /opt/ros/humble/setup.bash && \
         export RMW_IMPLEMENTATION=\$EGO_RMW_IMPLEMENTATION ROS_DOMAIN_ID=\$EGO_ROS_DOMAIN_ID && \
-        exec python3 \"$PWD/demo/carla/hero_probe.py\" --out \"$out\" --host \"\$CARLA_HOST\" --port \"\$CARLA_PORT\" {{args}}"
+        exec $py \"$PWD/demo/carla/hero_probe.py\" --out \"$out\" --host \"\$CARLA_HOST\" --port \"\$CARLA_PORT\" {{args}}"
 
 # ---- C8: the proof cast ---------------------------------------------------------
 # One act on the board (run-board.sh --sim carla, args as there: [options] a|b|encore

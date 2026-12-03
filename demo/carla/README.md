@@ -611,3 +611,43 @@ sampler, every 2 s, ~/rtss-runs/ss-t1t2-1159.log):
   client. Takeover 5.6 s, junit 0/0.
 Not done: running the scenario side (SSv2 + scenario_world_bridge) on another host; it
 needs an aarch64 build of those for the Orin (no CARLA client library needed).
+
+## CARLA 1.0
+
+`CARLA_VERSION=1.0` switches the laptop's recipes to CARLA 1.0 (UE 5.8); unset, or `0.9.16`,
+they run as before. The booth passes it to the laptop's units, with `VEHICLE_MODEL`,
+`LAPTOP_SCENSIM_DIR` and `LIDAR_CHANNELS`.
+
+| Recipe | 0.9.16 (default) | 1.0 |
+|---|---|---|
+| `carla::server` | `~/carla-0.9.16`, Epic, Town01 | `CARLA10_DIR` (`~/carla-1.0`, with the AdditionalMaps pack), `CARLA_QUALITY` (default Medium), booted in Town01_Opt |
+| `carla::sim` | `SCENSIM_DIR` (`../scensim`, v0.2.1), `vehicle_physics:=none` | `SCENSIM_DIR` default `~/scensim-carla10` (scensim main, its CARLA crates built with `carla-10`), the spec's physics |
+| `carla::acb` | `tesla_model3`, blueprint physics and pedal maps, 128-ch lidar | `tesla_model3_carla_1_0`, the spec's physics verified (`generated/tesla_model3/carla_physics.yaml`, its `_1.0` sibling), pedal maps and spec_hash from `tesla_model3_carla_1_0_description`, lidar 64 ch |
+| `carla::scenario` | `SCENSIM_VEHICLES` = sim_vehicle_spec's `catalogs/` | `catalogs/carla-1.0/` |
+| `carla::view`, `carla::probe` | `build/carla-view-venv` (0.9.16 client) | `build/carla-view-venv-1.0` (the 1.0 client) |
+
+The demo's scenarios take the ego from `$(env SCENSIM_VEHICLES)`, the catalog of the CARLA's
+body: scensim's bridge refuses an ego whose body is not the catalog's (a 1.0 Model 3 is not
+0.9.16's). `carla::scenario` sets it, so the same `.xosc` runs on both.
+
+**The GPU (RTX 4070 Laptop, 8 GB).** CARLA 1.0 boots Town10HD_Opt, and a `load_world` to
+Town01_Opt holds both towns on the GPU during the switch: Low peaked at 7.3 GB, and Medium
+and High ran out of memory (Vulkan). `carla::server` boots straight into Town01_Opt instead.
+It writes a per-user `~/.config/Epic/CarlaUnreal/Saved/Config/Linux/Engine.ini`
+(`GameMapsSettings` `GameDefaultMap`/`ServerDefaultMap`) before every start, since UE deletes
+that file when it exits. scensim's world server then finds the town loaded and does not reload
+it ("Map 'Town01' is already loaded"). Measured with the booth's sensors (64-ch lidar, IMU,
+GNSS) and the 1280x720 chase view, sync 20 Hz:
+
+| Quality | Peak VRAM | Tick p50 / p95 |
+|---|---|---|
+| Low | 5.3 GB | 24 / 29 ms |
+| Medium (default) | 6.7 GB | 24 / 28 ms |
+| High (Lumen) | 7.5 GB of 8.2 | 25 / 29 ms |
+
+A positional map argument, `-ini:` overrides, `-ExecCmds` and smaller streaming pools
+(`r.Streaming.PoolSize`, `r.Nanite.Streaming.StreamingPoolSize`) had no useful effect in this
+Shipping build. The lidar sets the tick: at 64 channels about 22 ms of the 50 ms, at 128 about
+45 ms, at 32 about 14 ms. Loading Town01_Opt without its foliage, props, parked cars, particles
+and decals takes the 64-channel tick to 15 ms, but changes what CenterPoint sees, so the booth
+keeps every layer. The tiers come from CARLA PR #9924 (UE 5.8 scalability groups).

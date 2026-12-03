@@ -22,6 +22,14 @@
   <!-- acb_bridge's sensor set: the car's generated carla_sensors.yaml, or a derived copy with a
        lighter top lidar (LIDAR_CHANNELS in `just carla::acb`; demo/carla/lidar_variant.py) -->
   <arg name="vehicle_config" default="$(find-pkg-share sim_vehicle_spec)/generated/$(var vehicle_model)/carla_sensors.yaml"/>
+  <!-- The car's physics and the pedal maps that belong to it. Defaults: CARLA 0.9.16's
+       blueprint physics (`just carla::sim` runs scensim with vehicle_physics:=none) and the
+       blueprint's maps. CARLA_VERSION=1.0 (`just carla::acb`): the spec's physics, which the
+       world server applies (acb verifies it), and the 1.0 body's maps from its description. -->
+  <arg name="carla_physics" default="none"/>
+  <arg name="carla_physics_mode" default="verify"/>
+  <arg name="accel_map_path" default="$(find-pkg-share acb_bridge)/config/blueprint/$(var vehicle_model)/accel_map.csv"/>
+  <arg name="brake_map_path" default="$(find-pkg-share acb_bridge)/config/blueprint/$(var vehicle_model)/brake_map.csv"/>
   <arg name="allow_manual" default="true" description="accept the driver's MANUAL (the takeover acts; README C2)"/>
 
   <include file="$(find-pkg-share acb_bridge)/launch/acb_bridge.launch.xml">
@@ -29,17 +37,17 @@
     <arg name="disabled_sensors" value="camera6/camera_link"/>
     <arg name="vehicle_config" value="$(var vehicle_config)"/>
     <arg name="autoware_spec_hash_file" value="$(find-pkg-share $(var vehicle_model)_description)/config/spec_hash.yaml"/>
-    <!-- CARLA's blueprint physics: `just carla::sim` runs scensim with vehicle_physics:=none -->
-    <arg name="carla_physics" value="none"/>
-    <arg name="carla_physics_mode" value="verify"/>
+    <!-- CARLA 0.9.16: the blueprint's physics (`just carla::sim` runs scensim with vehicle_physics:=none) -->
+    <arg name="carla_physics" value="$(var carla_physics)"/>
+    <arg name="carla_physics_mode" value="$(var carla_physics_mode)"/>
     <!-- The pedal maps MUST match that physics, so they are the blueprint's, given explicitly.
          acb_bridge.launch.xml's own defaults are the spec car's maps
          (tesla_model3_description); only carla_simulator.launch.xml switches to the
          blueprint's when carla_physics is none. Spec maps on blueprint physics turn
          Autoware's -1.0 m/s^2 into ~0.2 throttle and the ego overshoots 4.17 m/s to
          7.06 m/s (scensim issue 247). -->
-    <arg name="accel_map_path" value="$(find-pkg-share acb_bridge)/config/blueprint/$(var vehicle_model)/accel_map.csv"/>
-    <arg name="brake_map_path" value="$(find-pkg-share acb_bridge)/config/blueprint/$(var vehicle_model)/brake_map.csv"/>
+    <arg name="accel_map_path" value="$(var accel_map_path)"/>
+    <arg name="brake_map_path" value="$(var brake_map_path)"/>
     <arg name="carla_address" value="$(var carla_host)"/>
     <arg name="carla_port" value="$(var carla_port)"/>
     <arg name="vehicle_name" value="hero"/>
