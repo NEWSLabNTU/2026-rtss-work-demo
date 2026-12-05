@@ -79,10 +79,10 @@ Each runs every step (tools/booth/demo.sh):
    [2:47] scenario verdict: PASS
    ```
 5. **After.** The booth stays up, so the stopped car stays on the screens. Press **Enter** to
-   leave it running; the next act cleans it up. Press **Ctrl-C** to stop everything but CARLA.
+   leave it running; the next act cleans it up. Press **Ctrl-C** to stop everything but CARLA and its view.
 
-**Ctrl-C at any point** stops everything on the laptop and the Orin except CARLA, which the next
-act reuses (`just booth clean` stops CARLA too). It thaws
+**Ctrl-C at any point** stops everything on the laptop and the Orin except CARLA and its view, which the next
+act reuses (`just booth clean` stops both too). It thaws
 any frozen process and ends dangling ones, and takes about 40 s. A second Ctrl-C does not cut
 it short.
 

@@ -193,8 +193,8 @@ Every command runs on the Orin, in `~/2026-rtss-work-demo`.
    ```
 5. To see the island's messages as they happen, run `just booth island-watch` in a second
    terminal.
-6. Ctrl-C stops everything except CARLA, which the next scenario reuses.
-   `just booth clean` stops CARLA too.
+6. Ctrl-C stops everything except CARLA and its view, which the next scenario reuses.
+   `just booth clean` stops both too.
 
 A scenario takes about 3 minutes from the command to the stop. Each run's evidence goes to
 `build/demo/<date-time>-<scenario>/`.

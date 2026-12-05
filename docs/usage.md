@@ -14,7 +14,7 @@ just booth prepare                                # bring up ahead; the next act
 just booth board-check                            # leads, flashed image, zenoh link
 ```
 
-Each act cleans both hosts first (a healthy CARLA is kept), and Ctrl-C stops everything but CARLA (`just booth clean` stops it too). The
+Each act cleans both hosts first (a healthy CARLA and its view are kept), and Ctrl-C stops everything but CARLA and its view (`just booth clean` stops them too). The
 desk, the steps and the timings are in docs/booth.md. The rest of this page covers the parts
 underneath.
 
