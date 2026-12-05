@@ -94,25 +94,34 @@ laptop by chrony, a few ms apart):
 
 ### Measured
 
-#### 100 Hz heartbeat (2026-12-04, 4 + 3 runs, all passed)
+#### 100 Hz heartbeat (2026-12-04/05, 10 + 10 runs, 18 passed)
 
 The current island: heartbeat 100 Hz, 50 ms while driving, the handler at 100 Hz, the planner
-check at 0.3 s. Raw runs: build/l4runs/batch-1204-tight. Milliseconds; median / max.
+check at 0.3 s. Raw runs: build/l4runs/batch-1204-tight. Milliseconds over the 9 passing runs
+of each act; median / p95 / max.
 
 | | S1 (from the last heartbeat) | S3b (from the last new trajectory) |
 |---|---|---|
-| island detects (EMERGENCY_STOP at the gate) | 77.7 / 99.8 | 327.9 / 328.6 |
-| first island command to the car | 98.6 / 103.8 | 353.2 / 355.9 |
-| from the freeze (t0) to that command | 93.0 / 96.0 | 350.0 / 356.0 |
-| that command to standstill (MRM_SUCCEEDED) | 3143 / 3169 | 2780 / 2788 |
+| island detects (EMERGENCY_STOP at the gate) | 76.7 / 99.8 / 99.8 | 328.4 / 333.3 / 333.3 |
+| first island command to the car | 92.0 / 107.0 / 107.0 | 350.2 / 355.9 / 355.9 |
+| from the freeze (t0) to that command | 91.5 / 101.0 / 101.0 | 340.0 / 356.0 / 356.0 |
+| that command to standstill (MRM_SUCCEEDED) | 3143 / 5793 / 5793 | 2747 / 2811 / 2811 |
+
+The two failed runs:
+- **s3b-08: the engagement blip.** The gate's log shows `availability.autonomous` true,
+  false, true over 10 samples (100 ms). That is one false sample of Autoware's 10 Hz
+  availability, which the 100 Hz island took as the current mode unavailable, so it
+  stopped the car. Fixed after the batch:
+  `mode_unavailable_debounce` (0.15 s), charged to odd_exit's detection in the contract.
+- **s1-05: Autoware, not the island.** Autoware's availability went false for about 91 s
+  mid-drive, the car never reached the fault point, and the scenario timed out.
 
 Why 50 ms and not L4's 30 ms (3 missed beats): on the board, while driving, the heartbeat
 arrived up to 36-46 ms apart (the UART's queueing; `tools/eval/island_gaps.py` reads the
 island's own gap counters over SWD), and outside a drive up to ~200 ms (bring-up, the ego's
 spawn). The contract's `max_age` stays 500 ms (`timeout_operation_mode_availability_idle`):
 nano-ros's runtime monitor enforces it at all times, and 50 ms there latched the safe state
-on bring-up gaps. Known issue: about 1 in 10 engagements shows a ~100 ms EMERGENCY_STOP right
-after engagement (first fault: the current mode unavailable), then NORMAL.
+on bring-up gaps.
 
 #### 10 Hz baseline (2026-12-04, 10 runs each, all passed)
 
