@@ -25,7 +25,7 @@
 #   5. result      this run's measured reaction, then the scenario's verdict
 # Steps 2-3 are skipped when `prepare` (or a bring-up) left the booth up, unused and healthy.
 #
-# Ctrl-C at any point stops everything on the laptop and the Orin except CARLA and its view, and ends
+# Ctrl-C at any point stops everything on the laptop and the Orin except CARLA, and ends
 # the dangling processes; the next act reuses that CARLA. Only `demo.sh clean` (just booth
 # clean) stops CARLA too. After the act the booth stays up (the stopped car stays on the
 # screens) until Ctrl-C or Enter; the next command starts from a clean state.
@@ -46,24 +46,21 @@ cue() {
 ORIN_UNITS="router island-gateway ego takeover rviz act"
 LAPTOP_UNITS="carla-server router carla-sim acb"
 
-# ---- Ctrl-C: everything down but CARLA and its view ---------------------------------
-# The view (rtss-carla-view) stays with CARLA: it drops its camera when the car goes and
-# attaches one to the next car, and its HUD's ROS node reconnects to the laptop's router
-# when that restarts. A clean that restarts CARLA stops the view too.
+# ---- Ctrl-C: everything down but CARLA ---------------------------------------------
 TEARING=""
 teardown() {
   [ -n "$TEARING" ] && return; TEARING=1
   trap '' INT TERM                      # a second Ctrl-C must not cut the teardown short
-  echo; say "stopping everything on the laptop and the Orin but CARLA and its view (about 30 s)"
+  echo; say "stopping everything on the laptop and the Orin but CARLA (about 30 s)"
   rm -f "$FRESH" "$PAUSE"
   alive orin act && { fault clear >/dev/null 2>&1; sleep 1; }
   pgrep -u "$USER" -x availability_ga >/dev/null && hpc_restore >/dev/null 2>&1
   bash "$REPO/tools/booth/reap.sh" >/dev/null   # thaw first: a frozen process cannot stop
   local p
-  for p in scenario acb carla-sim router; do stop laptop "$p" >/dev/null 2>&1; done
+  for p in scenario carla-view acb carla-sim router; do stop laptop "$p" >/dev/null 2>&1; done
   for p in act rviz takeover ego island-gateway router; do stop orin "$p" >/dev/null 2>&1; done
   reap_both
-  say "stopped; CARLA and its view keep running for the next act (just booth clean stops them too)"
+  say "stopped; CARLA keeps running for the next act (just booth clean stops it too)"
   exit 130
 }
 trap teardown INT TERM
@@ -118,8 +115,8 @@ clean() {   # clean [keep-carla]
   pgrep -u "$USER" -x availability_ga >/dev/null && hpc_restore >/dev/null 2>&1
   bash "$REPO/tools/booth/reap.sh" >/dev/null   # thaw first: a frozen process cannot stop
   local p
-  for p in scenario acb carla-sim router; do stop laptop "$p" >/dev/null; done
-  [ -n "$keep" ] || { stop laptop carla-view >/dev/null; stop laptop carla-server >/dev/null; }
+  for p in scenario carla-view acb carla-sim router; do stop laptop "$p" >/dev/null; done
+  [ -n "$keep" ] || stop laptop carla-server >/dev/null
   for p in act rviz takeover ego island-gateway router; do stop orin "$p" >/dev/null; done
   reap_both
   local busy=""
@@ -127,7 +124,7 @@ clean() {   # clean [keep-carla]
   for p in 7447 5555 5560 8082 8084; do on laptop "$(port_up $p)" && busy="$busy laptop:$p"; done
   [ -n "$keep" ] || { on laptop "$(port_up 2000)" && busy="$busy laptop:2000"; }
   [ -z "$busy" ] || die "ports still taken after the clean:$busy (ss -ltnp on that host shows by what)"
-  cue "clean: both hosts$([ -n "$keep" ] && echo ', CARLA and its view kept (healthy, Town01)')"
+  cue "clean: both hosts$([ -n "$keep" ] && echo ', CARLA kept (healthy, Town01)')"
 }
 
 # ---- 3. bring-up ---------------------------------------------------------------------
@@ -245,13 +242,13 @@ print(f'result: incomplete (see {sys.argv[1]})' if d is None or b is None else
 E
   fi
   rm -f "$PAUSE"
-  say "the scenario runs to its end for its verdict (up to 2 min; Ctrl-C stops all but CARLA and its view)"
+  say "the scenario runs to its end for its verdict (up to 2 min; Ctrl-C stops all but CARLA)"
   local t=0; while alive laptop scenario && [ $t -lt 150 ]; do sleep 3; t=$((t + 3)); done
   local rc; rc=$(on laptop "cat build/booth/scenario.rc 2>/dev/null")
   cue "scenario verdict: $([ "$rc" = 0 ] && echo PASS || echo "FAIL (exit ${rc:-none}; see just booth logs scenario)")"
   echo "evidence: $out"
   if [ -t 0 ] && [ "${DEMO_HOLD:-1}" != 0 ]; then   # DEMO_HOLD=0: return at once (recordings)
-    echo "The booth stays up. Ctrl-C: stop all but CARLA and its view.  Enter: leave it running (the next act cleans up)."
+    echo "The booth stays up. Ctrl-C: stop all but CARLA.  Enter: leave it running (the next act cleans up)."
     read -r _ || true
   fi
 }
