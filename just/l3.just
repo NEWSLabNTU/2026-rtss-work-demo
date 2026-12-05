@@ -2,6 +2,7 @@
 # Imported by one line at the end of the main justfile. Units W2, W3, W7 and
 # W8 add their recipes here; each recipe names the unit that owns it.
 set working-directory := '..'
+set default-list   # `just <module>` lists the module's recipes (the convention: justfile)
 import 'common.just'
 
 # List the phase-8 recipes.

@@ -4,6 +4,7 @@
 # order with each step waited for, and stopped in reverse. docs/booth.md is the
 # booth checklist (cables, first start, recovery).
 set working-directory := '..'
+set default-list   # `just <module>` lists the module's recipes (the convention: justfile)
 
 # ---- The demo, one command each (tools/booth/demo.sh) -------------------------------
 # Each act: preflight, clean both hosts (a healthy CARLA is kept), bring-up, the act with

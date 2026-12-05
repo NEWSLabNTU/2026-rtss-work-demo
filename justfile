@@ -7,8 +7,13 @@
 #   just eval <recipe>      contract check, selftest, trace provenance
 #   just island <recipe>    the safety island's own recipes, run in the submodule
 #
-# Each module runs from the repo root (`set working-directory := '..'`) and shares
-# just/common.just. docs/setup.md sets the hosts up; docs/usage.md runs the booth.
+# Conventions for every module:
+#   - `set default-list`: `just <module>` with no recipe lists the module's recipes; it
+#     never runs the first one (`just booth` alone must not start an act).
+#   - `set working-directory := '..'`: each module runs from the repo root.
+#   - a comment line above each public recipe: it is the recipe's line in the list.
+#   - helpers start with `_`, so the list leaves them out.
+# The modules share just/common.just. docs/setup.md sets the hosts up; docs/usage.md runs the booth.
 
 set default-list
 

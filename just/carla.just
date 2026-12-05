@@ -56,6 +56,7 @@
 # EGO_ROS_DOMAIN_ID, EGO_RMW_IMPLEMENTATION. CARLA_EGO_ARGS and OUTPUT_DIR below
 # are this repo's knobs, turned into arguments here and never handed to scensim.
 set working-directory := '..'
+set default-list   # `just <module>` lists the module's recipes (the convention: justfile)
 import 'common.just'
 
 # CARLA_VERSION: 1.0, the demo's platform (default; with Autoware 2.1.0): CARLA10_DIR, a

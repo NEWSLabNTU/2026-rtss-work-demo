@@ -1,5 +1,6 @@
 # The evaluation: the contract check, the tools' selftest, trace provenance.
 set working-directory := '..'
+set default-list   # `just <module>` lists the module's recipes (the convention: justfile)
 import 'common.just'
 
 # play_launch check on every evaluation contract with the CI's pinned wheel (build/l3-ci).
