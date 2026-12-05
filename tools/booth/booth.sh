@@ -126,12 +126,12 @@ ros10() {
   env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin bash -c \
     "source /opt/ros/humble/setup.bash; export ROS_DOMAIN_ID=10 RMW_IMPLEMENTATION=rmw_zenoh_cpp; $*"
 }
-board_nodes_ok() { ros10 "timeout 40 ros2 node list --no-daemon 2>/dev/null" | grep -qx /mrm_handler; }
-clock_ok() { ros10 "timeout 30 ros2 topic info /clock --no-daemon 2>/dev/null" | grep -qE 'Publisher count: [1-9]'; }
+board_nodes_ok() { ros10 "timeout --foreground 40 ros2 node list --no-daemon 2>/dev/null" | grep -qx /mrm_handler; }
+clock_ok() { ros10 "timeout --foreground 30 ros2 topic info /clock --no-daemon 2>/dev/null" | grep -qE 'Publisher count: [1-9]'; }
 board_reset() {
   [ -x "$PYOCD" ] || die "no pyocd at $PYOCD (setup.sh --run board-venv)"
   # -m hw: the reset that reboots this board (a halt/reset-halt/go sequence does not).
-  timeout 120 "$PYOCD" reset -t s32k344 -m hw >/dev/null 2>&1 || die "pyocd reset failed (MCU-LINK plugged in? udev rule?)"
+  timeout --foreground 120 "$PYOCD" reset -t s32k344 -m hw >/dev/null 2>&1 || die "pyocd reset failed (MCU-LINK plugged in? udev rule?)"
   say "board reset"
 }
 
@@ -156,7 +156,8 @@ island_flash() {
   # the booth image: the gate image plus the island-booth snippet (the LEDs)
   local elf="$ISLAND/build-board-booth/zephyr/zephyr.elf"
   [ -f "$elf" ] || (cd "$ISLAND" && scripts/ienv.sh 'just sync && just board-build-booth') || die "board build failed"
-  alive orin island-gateway && die "stop the gateway first (booth.sh island-down): nothing may hold the probe or the port"
+  # nothing may hold the probe or the port while flashing
+  alive orin island-gateway && { say "stopping the island gateway for the flash"; island_down; }
   # A FAULT ACK on the first try is a known flake of this board (docs/board-facts.md):
   # erase the sector it names and flash once more. Never `erase --chip` (sBAF/HSE).
   if ! (cd "$ISLAND" && scripts/ienv.sh 'just BOARD_BUILD_DIR=build-board-booth board-flash'); then
@@ -164,7 +165,9 @@ island_flash() {
     (cd "$ISLAND" && .venv-board/bin/pyocd erase -t s32k344 --sector 0x0041a000 >/dev/null) || die "sector erase failed"
     (cd "$ISLAND" && scripts/ienv.sh 'just BOARD_BUILD_DIR=build-board-booth board-flash') || die "flash failed twice"
   fi
-  say "flashed $(sha256sum "$elf" | cut -c1-12); start it with: booth.sh island-up"
+  mkdir -p "$REPO/build/booth"
+  printf '%s %s\n' "$(sha256sum "$elf" | cut -c1-12)" "$(date -Is)" > "$REPO/build/booth/flashed"
+  say "flashed $(sha256sum "$elf" | cut -c1-12); check it with: just booth board-check"
 }
 
 carla_up() {
@@ -187,7 +190,7 @@ carla_up() {
   elif on laptop "just --show carla::view >/dev/null 2>&1"; then start laptop carla-view "$DISPLAY_LAPTOP" just carla view
   else say "laptop: no just carla view recipe yet; skipping the CARLA window"; fi
 }
-carla_down() { for p in carla-view acb carla-sim router carla-server; do stop laptop "$p"; done; }
+carla_down() { for p in scenario carla-view acb carla-sim router carla-server; do stop laptop "$p"; done; }
 
 # The gate's real scheduling, every thread: just carla takeover runs it under
 # play_launch --sched (SCHED_FIFO 20 through the capped RT helper).
@@ -284,6 +287,13 @@ scenario() {
   local pause="$REPO/build/engines.pause" own=""
   [ -e "$pause" ] || { mkdir -p "$REPO/build"; touch "$pause"; own=1; }
   [ -n "$own" ] && trap 'rm -f "'"$pause"'"' RETURN EXIT
+  scenario_prep "$x"
+  scenario_start "$x"
+  scenario_wait
+}
+# scenario_prep <xosc>: a fresh island and takeover nodes on this act's ODD.
+scenario_prep() {
+  local x="$1"
   [ -f "$REPO/$x" ] || die "no $x in the Orin's checkout (odd_monitor reads the ODD from it)"
   alive laptop acb || die "acb is not running (booth.sh carla-up)"
   # odd_monitor reads the ODD from the scenario when it declares one; the
@@ -299,10 +309,22 @@ scenario() {
   gate_rt_check
   sleep 5
   alive orin act || start orin act - python3 -u tools/booth/act_listener.py --port "$ACT_PORT" --allow "${LAPTOP#*@}"
-  # The encore's CustomCommandAction runs $SAI_ACT_TRIGGER hpc-loss on the laptop.
-  # The scenario run is not a unit: it gets the laptop-side settings here, as start() gives the units.
-  on laptop "${LAPTOP_SCENSIM_DIR:+SCENSIM_DIR=$LAPTOP_SCENSIM_DIR }${CARLA_VERSION:+CARLA_VERSION=$CARLA_VERSION }${CARLA_HOST:+CARLA_HOST=$CARLA_HOST }${WORLD_BIND:+WORLD_BIND=$WORLD_BIND }${VEHICLE_MODEL:+VEHICLE_MODEL=$VEHICLE_MODEL }SAI_ACT_TRIGGER=\"python3 -I \$PWD/demo/carla/act_trigger.py udp:$ORIN_IP:$ACT_PORT\" \
-    OUTPUT_DIR=\$HOME/rtss-runs/\$(date +%m%d-%H%M%S) just carla scenario '$x'"
+}
+# scenario_start <xosc>: the act on the laptop, as the unit rtss-scenario (so `down`
+# stops it; an ssh session cut by Ctrl-C would leave it running). It gets the
+# laptop-side settings as the other units do; laptop_scenario.sh sets the act's trigger
+# ($SAI_ACT_TRIGGER: the encore's CustomCommandAction runs it) and writes the exit code.
+scenario_start() {
+  stop laptop scenario
+  on laptop "rm -f build/booth/scenario.rc"
+  start laptop scenario - bash tools/booth/laptop_scenario.sh "$1" "$ORIN_IP" "$ACT_PORT"
+}
+# scenario_wait: until rtss-scenario ends; returns the scenario's exit code.
+scenario_wait() {
+  while alive laptop scenario; do sleep 3; done
+  local rc; rc=$(on laptop "cat build/booth/scenario.rc 2>/dev/null")
+  say "scenario ended: exit ${rc:-unknown}"
+  [ "${rc:-1}" = 0 ]
 }
 # hpc-loss / hpc-restore by hand: SIGSTOP / SIGCONT the availability gate.
 hpc_signal() {
@@ -321,8 +343,10 @@ fault() {
 }
 hpc_restore() { hpc_signal CONT; }
 # takeover: the driver's response, once (what SPACE in `just l3 button` or SW1 sends).
-takeover() { ros10 "timeout 20 ros2 topic pub --once /demo/driver/response std_msgs/msg/Empty '{}'" >/dev/null && say "driver takeover sent"; }
+takeover() { ros10 "timeout --foreground 20 ros2 topic pub --once /demo/driver/response std_msgs/msg/Empty '{}'" >/dev/null && say "driver takeover sent"; }
 
+# Sourced (tools/booth/demo.sh): the functions only.
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 case "${1:-}" in
   up) up ;; down) down ;; status) status ;;
   carla-up) carla_up ;; carla-down) carla_down ;;

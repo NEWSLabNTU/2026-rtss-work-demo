@@ -5,6 +5,44 @@
 # booth checklist (cables, first start, recovery).
 set working-directory := '..'
 
+# ---- The demo, one command each (tools/booth/demo.sh) -------------------------------
+# Each act: preflight, clean both hosts (a healthy CARLA is kept), bring-up, the act with
+# cue lines, its result and verdict. Ctrl-C stops everything on the laptop and the Orin.
+
+# The vehicle leaves its ODD; nobody answers; the island's comfortable stop.
+odd-exit:
+    tools/booth/demo.sh odd-exit
+
+# The main computer freezes (Autoware and its heartbeat); the island stops the car.
+hpc-cutoff:
+    tools/booth/demo.sh hpc-cutoff
+
+# Autoware's planning hangs while the rest runs on; the island stops the car.
+planner-hang:
+    tools/booth/demo.sh planner-hang
+
+# Everything up and checked, no act: the next act starts at once (before a session).
+prepare:
+    tools/booth/demo.sh prepare
+
+# Stop everything on both hosts, CARLA included, and end dangling processes.
+clean:
+    tools/booth/demo.sh clean
+
+# The safety island: USB leads, the flashed image against the booth ELF, the zenoh link.
+board-check:
+    tools/booth/demo.sh board-check
+
+# Build (if needed) and flash the booth image; stops the island gateway first. Asks first.
+[confirm("Flash the island booth image onto the MR-CANHUBK344?")]
+board-flash:
+    tools/booth/booth.sh island-flash
+
+# The pitch's live act: the HPC cut-off.
+pitch:
+    tools/booth/demo.sh hpc-cutoff
+
+# ---- The parts (tools/booth/booth.sh) ------------------------------------------------
 # The whole demo: router, island, CARLA, Autoware, acb, views (waits for each).
 up:
     tools/booth/booth.sh up
@@ -55,10 +93,6 @@ hpc-loss:
 # The gate resumes (SIGCONT). The island's loss latch holds until the board resets.
 hpc-restore:
     tools/booth/booth.sh hpc-restore
-
-# The RTSS@Work pitch's live act (S1) on the up booth, with timed cues and its result.
-pitch:
-    tools/booth/pitch.sh
 
 # Inject or clear a fault by hand, through rtss-act (the scenario's path):
 # hpc-lost (S1: Autoware + heartbeat frozen), planner-stuck (S3b: the planning
