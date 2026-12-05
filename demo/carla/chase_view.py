@@ -32,6 +32,12 @@ While CARLA is not ticked (scensim runs it synchronous and ticks it only during 
 scenario), the window stays up and says so. The cost is one extra camera render on
 the CARLA GPU (default 960x540 at 20 Hz). Esc, q, closing the window, Ctrl-C or
 SIGTERM ends it; the camera is destroyed on exit.
+
+The view moves with the mouse: drag to orbit the hero (left and right) and tilt the camera
+(up and down), scroll to move it nearer or farther, right-click (or R, Home) to go back to
+the default view. The camera is spawned again, once the mouse has been still for 0.3 s,
+at the new place: CARLA does not reliably move a camera on a spring arm. The default
+view (--back 6, --up 2.5, --pitch -8) keeps the road ahead below the HUD's banner.
 """
 import argparse
 import gc
@@ -63,7 +69,7 @@ def find_hero(world, role):
 class CamSession:
     """One hero's camera, in a carla.Client of its own (see the module docstring)."""
 
-    def __init__(self, args, hero_id, episode, frames):
+    def __init__(self, args, view, hero_id, episode, frames):
         self.hero_id, self.episode = hero_id, episode
         self.client = carla.Client(args.host, args.port)
         self.client.set_timeout(10.0)
@@ -77,8 +83,9 @@ class CamSession:
         bp.set_attribute("fov", str(args.fov))
         bp.set_attribute("sensor_tick", str(1.0 / args.rate))
         bp.set_attribute("role_name", ROLE)
-        mount = carla.Transform(carla.Location(x=-args.back, z=args.up), carla.Rotation(pitch=args.pitch))
-        self.cam = world.spawn_actor(bp, mount, attach_to=hero, attachment_type=carla.AttachmentType.SpringArmGhost)
+        self.view = view.key()
+        mount, attachment = view.mount()
+        self.cam = world.spawn_actor(bp, mount, attach_to=hero, attachment_type=attachment)
 
         def on_image(img):
             a = np.frombuffer(img.raw_data, dtype=np.uint8).reshape((img.height, img.width, 4))
@@ -112,6 +119,42 @@ class CamSession:
         self.cam = None
         self.client = None
         gc.collect()
+
+
+class View:
+    """Where the camera sits, relative to the hero: `dist` metres away, `up` above it,
+    orbited `yaw` degrees from straight behind, tilted `pitch` degrees. The mouse
+    changes it; reset() returns to the command line's view."""
+
+    def __init__(self, args):
+        self.args = args
+        self.reset()
+
+    def reset(self):
+        self.dist, self.up, self.yaw, self.pitch = self.args.back, self.args.up, 0.0, self.args.pitch
+
+    def zoom(self, steps):
+        f = 0.9 ** steps  # wheel up: nearer
+        d = min(40.0, max(2.5, self.dist * f))
+        self.up *= d / self.dist  # keep the angle down to the hero
+        self.dist = d
+
+    def drag(self, dx, dy):
+        self.yaw = (self.yaw + dx * 0.3 + 180.0) % 360.0 - 180.0
+        self.pitch = min(10.0, max(-60.0, self.pitch - dy * 0.2))
+
+    def key(self):
+        return (round(self.dist, 2), round(self.up, 2), round(self.yaw, 1), round(self.pitch, 1))
+
+    def mount(self):
+        """(transform, attachment). Straight behind, a spring arm (smooth, never inside a
+        wall); orbited, a rigid mount, since the spring arm points the camera along the
+        hero whatever the yaw."""
+        y = math.radians(self.yaw)
+        t = carla.Transform(carla.Location(x=-self.dist * math.cos(y), y=-self.dist * math.sin(y), z=self.up),
+                            carla.Rotation(yaw=self.yaw, pitch=self.pitch))
+        a = carla.AttachmentType.SpringArmGhost if abs(self.yaw) < 0.5 else carla.AttachmentType.Rigid
+        return t, a
 
 
 def close(session, destroy=True):
@@ -157,9 +200,11 @@ def main():
     p.add_argument("--no-hud", action="store_true", help="the camera only, no ROS")
     p.add_argument("--fov", type=float, default=90.0)
     p.add_argument("--rate", type=float, default=20.0, help="camera frames per second (sim time)")
-    p.add_argument("--back", type=float, default=7.0, help="metres behind the hero")
-    p.add_argument("--up", type=float, default=3.0, help="metres above the hero")
-    p.add_argument("--pitch", type=float, default=-12.0)
+    # The default keeps the road ahead in view below the HUD's banner (the top ~14 %):
+    # at fov 90 and 16:9 the horizon is at 38 % of the height and the hero's roof at ~63 %.
+    p.add_argument("--back", type=float, default=6.0, help="metres behind the hero")
+    p.add_argument("--up", type=float, default=2.5, help="metres above the hero")
+    p.add_argument("--pitch", type=float, default=-8.0)
     p.add_argument("--fullscreen", action="store_true")
     p.add_argument("--release-notify", default="tcp://127.0.0.1:5556",
                    help="scensim's sensor-release notices (scensim_carla_world, SSV2_PORT + 1); empty: none")
@@ -184,6 +229,9 @@ def main():
         booth_hud.start(hud_state)
     hud = booth_hud.Hud(screen)
     last_tick = time.monotonic()
+    view = View(args)
+    dragging = False
+    last_input = 0.0  # monotonic time of the last view change: respawn once the mouse rests
 
     session = None
     released = set()  # heroes announced for despawn: never attach to them again
@@ -204,6 +252,20 @@ def main():
             for ev in pygame.event.get():
                 if ev.type == pygame.QUIT or (ev.type == pygame.KEYDOWN and ev.key in (pygame.K_ESCAPE, pygame.K_q)):
                     return 0
+                if ev.type == pygame.MOUSEWHEEL:
+                    view.zoom(ev.y)
+                    last_input = time.monotonic()
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    dragging = True
+                elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+                    dragging = False
+                elif ev.type == pygame.MOUSEMOTION and dragging:
+                    view.drag(*ev.rel)
+                    last_input = time.monotonic()
+                elif (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 3) or \
+                        (ev.type == pygame.KEYDOWN and ev.key in (pygame.K_r, pygame.K_HOME)):
+                    view.reset()
+                    last_input = time.monotonic()
             status = None
             car = None
             try:
@@ -224,8 +286,11 @@ def main():
                     elif hero.id in released:
                         status = status or f"'{args.role}' is being despawned"
                     else:
+                        if session is not None and session.view != view.key() and not dragging \
+                                and time.monotonic() - last_input > 0.3:
+                            session = close(session)  # the view moved: a camera at the new place
                         if session is None:
-                            session = CamSession(args, hero.id, world.id, frames)
+                            session = CamSession(args, view, hero.id, world.id, frames)
                         v, ctl = hero.get_velocity(), hero.get_control()
                         car = dict(speed=math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z),
                                    throttle=ctl.throttle, brake=ctl.brake, steer=ctl.steer)
@@ -250,6 +315,9 @@ def main():
                     hud.text(status, hud.f_small, (255, 255, 0), (10, 10))
             else:
                 hud.draw(hud_state, car, status)
+            if time.monotonic() - last_input < 3.0:
+                hud.text("drag: orbit and tilt   wheel: nearer/farther   right-click or R: reset view",
+                         hud.f_small, (230, 230, 230), (screen.get_width() // 2, screen.get_height() - 12), "midbottom")
             pygame.display.flip()
     except KeyboardInterrupt:
         return 0
