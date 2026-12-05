@@ -42,6 +42,10 @@ board-flash:
 pitch:
     tools/booth/demo.sh hpc-cutoff
 
+# The safety island's messages, live, one line per change (subscribes only: safe beside an act).
+island-watch:
+    just l3 _host "source demo/l3/container/bin/l3-env; exec python3 -u tools/booth/island_watch.py"
+
 # ---- The parts (tools/booth/booth.sh) ------------------------------------------------
 # The whole demo: router, island, CARLA, Autoware, acb, views (waits for each).
 up:

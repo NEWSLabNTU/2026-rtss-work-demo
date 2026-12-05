@@ -249,6 +249,11 @@ result: the island detected the fault 329 ms after the last good input; ...
 [2:47] scenario verdict: PASS
 ```
 
+- **The island's messages, live:** run `just booth island-watch` in a second terminal on the
+  Orin. It prints one line per change, with the time: the island's state, the takeover
+  request, its MRM operators, the velocity limit, its emergency commands, and the heartbeat it
+  watches (`SILENT for 1 s` when the heartbeat stops). It only subscribes, so it is safe beside
+  an act.
 - **Ctrl-C** at any point stops everything on the laptop and the Orin, CARLA included (about
   40 s).
 - After the act, the booth stays up with the stopped car on screen. Press **Enter** to leave it;
