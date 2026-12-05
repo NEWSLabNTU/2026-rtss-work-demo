@@ -36,7 +36,12 @@ cd "$REPO" || exit 1
 FRESH="$REPO/build/booth/fresh"        # up, checked and no act run since
 PAUSE="$REPO/build/engines.pause"      # TensorRT engine builds hold while it exists
 T0=$(date +%s)
-cue() { local s=$(( $(date +%s) - T0 )); printf '[%d:%02d] %s\n' $((s / 60)) $((s % 60)) "$*"; }
+# DEMO_CUES=<file>: each cue also appended there as "<epoch> <text>" (the proof video's cuts)
+cue() {
+  local s=$(( $(date +%s) - T0 )); printf '[%d:%02d] %s\n' $((s / 60)) $((s % 60)) "$*"
+  [ -n "${DEMO_CUES:-}" ] && printf '%s %s\n' "$(date +%s.%N)" "$*" >> "$DEMO_CUES"
+  return 0
+}
 ORIN_UNITS="router island-gateway ego takeover rviz act"
 LAPTOP_UNITS="carla-server router carla-sim acb"
 
@@ -226,7 +231,7 @@ E
   local rc; rc=$(on laptop "cat build/booth/scenario.rc 2>/dev/null")
   cue "scenario verdict: $([ "$rc" = 0 ] && echo PASS || echo "FAIL (exit ${rc:-none}; see just booth logs scenario)")"
   echo "evidence: $out"
-  if [ -t 0 ]; then
+  if [ -t 0 ] && [ "${DEMO_HOLD:-1}" != 0 ]; then   # DEMO_HOLD=0: return at once (recordings)
     echo "The booth stays up. Ctrl-C: stop everything.  Enter: leave it running (the next act cleans up)."
     read -r _ || true
   fi
