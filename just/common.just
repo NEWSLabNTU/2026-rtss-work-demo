@@ -12,10 +12,7 @@ VNC_DISPLAY := env("VNC_DISPLAY", ":1")
 # system.launch.xml per release, see its CMakeLists.txt).
 AUTOWARE_VERSION := env("AUTOWARE_VERSION", "2.1.0")
 AUTOWARE_PREFIX := if AUTOWARE_VERSION == "1.5.0" { "/opt/autoware/1.5.0" } else if AUTOWARE_VERSION == "2.1.0" { "/opt/autoware/2.1.0" } else { error("AUTOWARE_VERSION is 1.5.0 or 2.1.0, not " + AUTOWARE_VERSION) }
-# The host overlay (demo packages + takeover_demo), built by just l3 host-ws; carla sources it.
+# The host overlay (takeover_demo, the island's messages) on third-party/autoware, built by
+# just l3 host-ws; carla sources it.
 # 1.5.0 keeps the booth's path; 2.1.0 builds into build/l3-host-ws-2.1.0.
 L3_HOST_WS := if AUTOWARE_VERSION == "1.5.0" { "build/l3-host-ws" } else { "build/l3-host-ws-" + AUTOWARE_VERSION }
-# The overlay's packages that belong to the other release (colcon --packages-skip).
-L3_HOST_WS_SKIP := if AUTOWARE_VERSION == "1.5.0" { "autoware_control_launch" } else { "tier4_control_launch" }
-# The GPU NDT's own workspace (just l3 cuda-ndt): install-<AUTOWARE_VERSION>/ in the submodule
-CUDA_NDT := justfile_directory() / "third-party/cuda_ndt_matcher"

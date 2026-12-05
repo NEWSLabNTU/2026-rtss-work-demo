@@ -6,7 +6,7 @@
 # In the image the paths are the image's (/opt/demo_ws/install); on the host
 # the just recipes run this under `env -i` with L3_WS pointing at the host
 # build of the same overlay (build/l3-host-ws/install), because the login
-# shell on this machine carries demo/host_ws/install ahead of /opt/autoware
+# shell on this machine carries third-party/autoware/install-<ver> ahead of /opt/autoware
 # and re-sourcing does not reorder AMENT_PREFIX_PATH.
 #
 # Order matters, and the RMW is exported LAST:

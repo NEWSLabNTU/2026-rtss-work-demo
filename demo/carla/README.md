@@ -276,7 +276,7 @@ AUTOWARE_VERSION=2.1.0 just carla ego-orin      # autoware_release:=2.1.0, the 2
 AUTOWARE_VERSION=2.1.0 just carla takeover      # takeover_demo from that overlay
 ```
 
-What 2.1.0 needs from the overlay (demo/host_ws/src):
+What 2.1.0 needs from the overlay (third-party/autoware/src):
 - `autoware_control_launch`: 2.x renamed tier4_control_launch; a 1.5.0
   tier4_control_launch shadow no longer reaches vehicle_cmd_gate. This shadow carries
   the same remap (emergency hazard input -> island_restamp's

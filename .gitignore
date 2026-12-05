@@ -5,8 +5,5 @@ __pycache__/
 .direnv/
 play_log/
 tmp_*.log
-demo/host_ws/build/
-demo/host_ws/install/
-demo/host_ws/log/
 # Autoware sample map: fetched by demo/fetch-map.sh (just l3 map), not tracked.
 demo/map/

@@ -22,7 +22,7 @@ docs/takeover-trace.md), and one of 602 ms fired the island's 500 ms
 HPC-loss timeout in the middle of the takeover window. A stalled converter
 still stops the stream, 1.0 s later.
 
-`scenario.py gate` execs the C++ gate, demo/host_ws/src/availability_gate
+`scenario.py gate` execs the C++ gate, third-party/autoware/src/availability_gate
 (phase8-W16; `just l3 host-ws` builds it), through its gate-rt wrapper
 (SCHED_FIFO when the rtprio limit allows). W7's rclpy gate went silent for
 250-1134 ms on a loaded host: its one executor thread rewrote a count file
@@ -166,7 +166,7 @@ def default_log():
 
 # ------------------------------------------------------------- the gate ----
 def gate(log):
-    """Exec the C++ gate (demo/host_ws/src/availability_gate, phase8-W16)."""
+    """Exec the C++ gate (third-party/autoware/src/availability_gate, phase8-W16)."""
     try:
         from ament_index_python.packages import PackageNotFoundError, get_package_prefix
         prefix = get_package_prefix("availability_gate")

@@ -203,12 +203,13 @@ RUN (getent group 1000 >/dev/null || groupadd -g 1000 ${USERNAME}) \
 # launch package: the MRM operator and handler are commented out (the island
 # is the only MRM path), and the availability converter's output topic is an
 # argument so the takeover package's gate can sit in front of the island.
-COPY demo/host_ws/src/ /opt/demo_ws/src/
+COPY third-party/autoware/src/ /opt/demo_ws/src/
 COPY demo/l3/takeover_demo/ /opt/demo_ws/src/takeover_demo/
 RUN source /opt/ros/humble/setup.bash \
     && source /opt/autoware/1.5.0/setup.bash \
     && cd /opt/demo_ws \
     && colcon build --merge-install --event-handlers console_direct- \
+        --packages-skip autoware_ndt_scan_matcher cuda_ndt_matcher cuda_ndt_matcher_launch \
     && rm -rf build log
 # Fetched, not tracked: demo/fetch-map.sh (run by `just l3 container`).
 COPY demo/map/sample-map-planning/ /opt/demo/map/sample-map-planning/

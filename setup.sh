@@ -516,14 +516,12 @@ step rclcpp-patch "orin" "patched librclcpp for the native ego (just carla rclcp
 check_rclcpp_patch() { [ -f "$REPO/build/l3-host-rclcpp/install/rclcpp/lib/librclcpp.so" ]; }
 run_rclcpp_patch() { (cd "$REPO" && just carla rclcpp); }
 
-step host-ws "orin laptop" "demo overlay + takeover_demo per Autoware release (just l3 host-ws; _carla-env needs it on both)"
-# On the Orin (aarch64), a 2.1.0 overlay also needs the GPU NDT (just l3 cuda-ndt).
-cuda_ndt_missing() { [ "$1" != 1.5.0 ] && [ "$(uname -m)" = aarch64 ] && [ ! -f "$REPO/third-party/cuda_ndt_matcher/install-$1/setup.bash" ]; }
-check_host_ws() { local v; for v in $AUTOWARE_VERSIONS; do [ -f "$REPO/$(host_ws_dir $v)/install/setup.bash" ] && ! cuda_ndt_missing $v || return 1; done; }
+step host-ws "orin laptop" "the Autoware workspace (third-party/autoware) + takeover_demo per Autoware release (just l3 host-ws; _carla-env needs it on both)"
+check_host_ws() { local v; for v in $AUTOWARE_VERSIONS; do [ -f "$REPO/$(host_ws_dir $v)/install/setup.bash" ] && [ -f "$REPO/third-party/autoware/install-$v/setup.bash" ] || return 1; done; }
 run_host_ws() {
   local v
   for v in $AUTOWARE_VERSIONS; do
-    [ -f "$REPO/$(host_ws_dir $v)/install/setup.bash" ] && ! cuda_ndt_missing $v && continue
+    [ -f "$REPO/$(host_ws_dir $v)/install/setup.bash" ] && [ -f "$REPO/third-party/autoware/install-$v/setup.bash" ] && continue
     (cd "$REPO" && AUTOWARE_VERSION=$v just l3 host-ws)
   done
 }

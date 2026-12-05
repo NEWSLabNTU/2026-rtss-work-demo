@@ -11,7 +11,7 @@
      the launch tree and the contract sidecar beside it, and needs no
      executable. `availability_gate` is the gate as the container starts it
      (phase8-W16/W24, phase9-W6): W16's C++ node of package availability_gate
-     (demo/host_ws/src/availability_gate) through its `gate-rt` wrapper,
+     (third-party/autoware/src/availability_gate) through its `gate-rt` wrapper,
      with W3's `odd_timeout_s` 1.0, as in
      demo/l3/takeover_demo/launch/takeover.launch.xml. It republishes
      Autoware's availability with the ODD verdict folded in (D5) from a 10 Hz

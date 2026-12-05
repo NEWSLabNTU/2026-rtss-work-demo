@@ -2,7 +2,7 @@
 # build trees, third-party, emulation logs). Send only what the Dockerfile
 # COPYs; everything else is excluded first.
 *
-!demo/host_ws/src/
+!third-party/autoware/src/
 !demo/l3/takeover_demo/
 !demo/l3/container/entrypoint.sh
 !demo/l3/container/bin/

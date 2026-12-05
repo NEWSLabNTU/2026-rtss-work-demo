@@ -369,7 +369,7 @@ W7 rclpy gate unchanged, an external subscriber, and a 5 ms sampler of
   the spinning /home disk). `scenario.py gate` now passes
   `--disable-external-lib-logs`.
 
-**The fix: `demo/host_ws/src/availability_gate`, a C++ rclcpp node** under
+**The fix: `third-party/autoware/src/availability_gate`, a C++ rclcpp node** under
 the same node name, topic contract and control interface:
 
 - a 10 Hz wall timer republishes the LATEST raw sample while it is younger

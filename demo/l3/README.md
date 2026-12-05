@@ -80,7 +80,7 @@ l3 autoware` (`run.sh` passes both through), with another `ROS_DOMAIN_ID`.
   Net runtime gets 8 workers instead of 1 (W11, trap 2c);
 - `play_launch==0.21.0` from the package index (0.12.0 until 2026-10-31,
   image tag `1.5.0-c8`; the launch command line did not change);
-- the `demo/host_ws` overlay and `takeover_demo`, colcon-built to
+- the `third-party/autoware` overlay and `takeover_demo`, colcon-built to
   `/opt/demo_ws/install`; the sample map at `/opt/demo/map` (fetched into `demo/map` by
   `demo/fetch-map.sh`, pinned commit and sha256, before the build);
 - `RMW_IMPLEMENTATION=rmw_zenoh_cpp`, `ROS_DOMAIN_ID=10` in the image ENV;
@@ -134,7 +134,7 @@ be initialized").
 `launch/takeover.contract.yaml` (nodes, endpoints, rates, services; `play_launch
 check` clean). All nodes are rclpy on rmw_zenoh_cpp, domain 10, except the
 gate: since phase8-W24 the launch file starts W16's C++ `availability_gate`
-(package `demo/host_ws/src/availability_gate`, through its `gate-rt`
+(package `third-party/autoware/src/availability_gate`, through its `gate-rt`
 wrapper) in place of W3's rclpy one, which is deleted.
 
 | node | subscribes | publishes / serves |
@@ -147,7 +147,7 @@ wrapper) in place of W3's rclpy one, which is deleted.
 | `graph_watcher` | the graph cache | `JOIN`/`LEAVE` per island node, `/demo/graph/event` (String) |
 | `scenario` (not launched) | | the acts: `drive`, `hpc`, `odd`, `odd-respond` |
 
-The overlay (`demo/host_ws/src/tier4_system_launch/launch/system.launch.xml`)
+The overlay (`third-party/autoware/src/tier4_system_launch/launch/system.launch.xml`)
 gained an argument `operation_mode_availability_topic` (default the stock
 name, so `just autoware` is unchanged; `l3-autoware` passes
 `.../availability_raw`) by inlining the aggregator's two nodes, whose stock

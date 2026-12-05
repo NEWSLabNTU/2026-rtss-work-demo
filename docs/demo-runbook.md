@@ -19,7 +19,7 @@ behind each host setting are in demo/l3/README.md.
 
 This host's login shell is not a clean one. The island's `.envrc` (through
 its `scripts/env.sh`) exports the Cyclone RMW, and a shell that ever sourced
-a built copy of the demo overlay (demo/host_ws, the MRM nodes commented out)
+a built copy of the demo overlay (third-party/autoware, the MRM nodes commented out)
 carries it ahead of `/opt/autoware/1.5.0`. From such a shell an Autoware
 contract check parses 163 scopes / 33 nodes / 2 manifests instead of
 169 / 34 / 4 and every MRM hazard reads `hazard-unguarded`, with no message

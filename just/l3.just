@@ -97,7 +97,7 @@ peer tty=L3_PEER_TTY baud="921600" stock="tcp/127.0.0.1:7447" port="7449" log="b
 #   just l3 nodes                  the graph as ros2 sees it
 #
 # `where=host` runs 2-4 on the host instead, under `env -i` with ROS sourced
-# fresh (this shell carries demo/host_ws/install ahead of /opt/autoware and
+# fresh (this shell carries third-party/autoware/install-<ver> ahead of /opt/autoware and
 # the Cyclone env of `.envrc`); build that overlay first with just l3 host-ws.
 # The tag the board demo runs (run-board.sh's default too): main's overlay with
 # phase9-C8's diagnostic graph. The bare 1.5.0 tag was W3's image and, on the
@@ -134,34 +134,23 @@ container:
 # 1.5.0: build/l3-host-ws; 2.1.0: build/l3-host-ws-2.1.0). The other release's control
 # shadow is skipped; tier4_system_launch installs its release's system.launch.xml. phase8-W3
 # The island's safety_island_msgs is built in too: trajectory_tick publishes its HpcHeartbeat.
-# The overlay on Autoware: shadows of Autoware's launch packages (demo/host_ws/src), the
-# takeover nodes and the island's messages. With Autoware 2.1.0 it sits on the GPU NDT's
-# workspace (cuda-ndt), whose shadow autoware_ndt_scan_matcher swaps it in for the stock NDT;
-# colcon's setup.bash then sources Autoware, the GPU NDT and this overlay in that order.
-# Without the GPU NDT (Autoware 1.5.0, or the laptop, which runs no ego)
-# the shadow is skipped and the stock NDT stays.
-host-ws: cuda-ndt
+# The demo's Autoware workspace (third-party/autoware, NEWSLabNTU/2026-rtss-autoware): shadows
+# of Autoware's launch packages without its MRM, the availability gate, the hazard restamp and,
+# on the Orin with 2.1.0, the GPU NDT in place of Autoware's. Its build.sh builds it on the
+# selected Autoware into third-party/autoware/install-<AUTOWARE_VERSION>/.
+autoware-ws:
     #!/usr/bin/env bash
     set -e
-    cuda="{{CUDA_NDT}}/install-{{AUTOWARE_VERSION}}/setup.bash"; skip="{{L3_HOST_WS_SKIP}}"
-    if [ "{{AUTOWARE_VERSION}}" = 1.5.0 ] || [ ! -f "$cuda" ]; then cuda=/dev/null; skip="$skip autoware_ndt_scan_matcher"; fi
-    exec env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.local/bin CUDA_SETUP="$cuda" SKIP="$skip" bash -c 'source /opt/ros/humble/setup.bash && source {{AUTOWARE_PREFIX}}/setup.bash >/dev/null 2>&1 && source "$CUDA_SETUP" && colcon --log-base {{L3_HOST_WS}}/log build --base-paths demo/host_ws/src demo/l3/takeover_demo third-party/safety-island/src/safety_island_msgs --build-base {{L3_HOST_WS}}/build --install-base {{L3_HOST_WS}}/install --merge-install --packages-skip $SKIP --cmake-args -DAUTOWARE_RELEASE={{AUTOWARE_VERSION}} -DAUTOWARE_PREFIX={{AUTOWARE_PREFIX}}'
+    [ -x third-party/autoware/build.sh ] || git submodule update --init --recursive third-party/autoware
+    exec env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.local/bin \
+        bash third-party/autoware/build.sh {{AUTOWARE_PREFIX}}
 
-# The GPU NDT (third-party/cuda_ndt_matcher: Rust + CUDA) built against the selected Autoware,
-# in the submodule's own per-version workspace (install-<ver>/, isolated): colcon-cargo-ros2
-# writes the crate's ROS message patches only when the crate sits under the workspace it
-# derives from the install base, which a merged install under build/ is not. On the Orin only
-# (aarch64, CUDA_ARCH 87), which runs the ego; not with Autoware 1.5.0 (the stock NDT stays).
-cuda-ndt:
-    #!/usr/bin/env bash
-    set -e
-    if [ "{{AUTOWARE_VERSION}}" = 1.5.0 ]; then echo "cuda-ndt: Autoware 1.5.0 keeps the stock NDT"; exit 0; fi
-    if [ "$(uname -m)" != aarch64 ]; then echo "cuda-ndt: the ego runs on the Orin only; the stock NDT stays here"; exit 0; fi
-    # only when not checked out: an update would move a checked-out branch back to the pinned commit
-    [ -e {{CUDA_NDT}}/.git ] || git submodule update --init third-party/cuda_ndt_matcher
-    exec env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.local/bin:$HOME/.cargo/bin:/usr/local/cuda/bin \
-        AUTOWARE_VERSION={{AUTOWARE_VERSION}} CUDA_ARCH="${CUDA_ARCH:-87}" \
-        bash {{CUDA_NDT}}/scripts/colcon_build.sh --cargo-args --release
+# The demo's own packages (takeover_demo, the island's messages) on top of the Autoware
+# workspace; its setup.bash sources Autoware, the workspace and these in that order.
+host-ws: autoware-ws
+    # an overlay from before the split also holds the shadow packages, which would win
+    [ ! -d {{L3_HOST_WS}}/install/share/tier4_system_launch ] || rm -rf {{L3_HOST_WS}}
+    env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.local/bin bash -c 'source /opt/ros/humble/setup.bash && source {{AUTOWARE_PREFIX}}/setup.bash >/dev/null 2>&1 && source third-party/autoware/install-{{AUTOWARE_VERSION}}/setup.bash && colcon --log-base {{L3_HOST_WS}}/log build --base-paths demo/l3/takeover_demo third-party/safety-island/src/safety_island_msgs --build-base {{L3_HOST_WS}}/build --install-base {{L3_HOST_WS}}/install --merge-install'
 
 # The stock rmw_zenohd on 7447, the one router Autoware dials (blocks). phase8-W3
 router port="7447":

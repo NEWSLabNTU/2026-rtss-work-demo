@@ -398,7 +398,7 @@ nodes:
 
   # ---- the HPC side ----------------------------------------------------------
   # The gate as it runs (phase8-W16/W24, phase9-W6): package availability_gate
-  # (demo/host_ws/src/availability_gate), started through `gate-rt`, as
+  # (third-party/autoware/src/availability_gate), started through `gate-rt`, as
   # demo/l3/takeover_demo/launch/takeover.launch.xml starts it, and modelled
   # as demo/l3/takeover_demo/launch/takeover.contract.yaml models it. A 10 Hz
   # wall timer (`period_ms` 100) republishes the LATEST raw sample with

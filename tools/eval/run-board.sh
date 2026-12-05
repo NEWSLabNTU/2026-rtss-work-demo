@@ -161,7 +161,7 @@
 # publisher of the selector's system hazard input, phase9-W9; default 1;
 # 0 only for an overlay that still has W18's relay),
 # RB_HOST_WS (the host overlay; default build/l3-host-ws/install, else
-# demo/host_ws/install), RB_LOAD_MAX (the 1-min load ceiling, 35),
+# third-party/autoware/install-<ver>), RB_LOAD_MAX (the 1-min load ceiling, 35),
 # RB_EXPLAIN (a saved `play_launch check --explain` output whose budgets the
 # table uses instead of this tree's contract's, phase10-B6; the current one
 # is kept as explain.current.txt), RB_LOAD_WAIT (how long to wait for the load to drop, 180 s; 900 s with
@@ -439,11 +439,11 @@ bg() {  # bg <log> <cmd...>: a background job in its own process group
     pids+=($!)
     echo "   started pid $! -> $log"
 }
-# the host overlay: RB_HOST_WS, else just l3 host-ws's, else demo/host_ws/install
+# the host overlay: RB_HOST_WS, else just l3 host-ws's, else third-party/autoware/install-<ver>
 host_ws() {
     local ws
     if [ -n "${RB_HOST_WS:-}" ]; then ws="$RB_HOST_WS"
-    else ws="$repo/build/l3-host-ws/install"; [ -f "$ws/setup.bash" ] || ws="$repo/demo/host_ws/install"; fi
+    else ws="$repo/build/l3-host-ws/install"; [ -f "$ws/setup.bash" ] || ws="$repo/third-party/autoware/install-1.5.0"; fi
     echo "$ws"; [ -f "$ws/setup.bash" ]
 }
 export -f host_ws
@@ -451,7 +451,7 @@ export -f host_ws
 # domain 10, a clean environment (see the head of this file).
 l3() {
     # the overlay that carries the C++ availability gate (phase8-W16), which
-    # `scenario.py gate` execs: just l3 host-ws, else demo/host_ws/install
+    # `scenario.py gate` execs: just l3 host-ws, else third-party/autoware/install-<ver>
     local ws; ws="$(host_ws)" || ws=/nonexistent
     env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin:$HOME/.local/bin \
         ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-10}" L3_WS="$ws" \

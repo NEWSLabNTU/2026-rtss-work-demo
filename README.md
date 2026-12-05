@@ -129,7 +129,7 @@ then on, it passes only the island's, so the island can stop the car even when t
   The MCU-LINK probe on the same cable flashes and resets the board.
 - The island is the only MRM path: the demo's Autoware overlay does not start Autoware's own
   `mrm_handler` and MRM operators.
-- Localization runs on the Orin's GPU: the overlay's `autoware_ndt_scan_matcher` launch starts
+- Localization runs on the Orin's GPU: the Autoware workspace's `autoware_ndt_scan_matcher` launch starts
   [cuda_ndt_matcher](https://github.com/NEWSLabNTU/cuda_ndt_matcher) (same topics, services and
   parameters) in place of Autoware's NDT. `NDT_IMPL=stock just carla ego-orin` runs the stock NDT
   instead.
@@ -320,11 +320,10 @@ just eval selftest           # the evaluation tools' selftest
 | `tools/booth/` | `booth.sh`: start, stop and inspect the booth across the three machines |
 | `demo/carla/` | the CARLA side: scenarios, chase view and HUD, RViz config, recipes' helpers (demo/carla/README.md) |
 | `demo/l3/` | the L3 takeover demo, main-computer side: the takeover nodes (`takeover_demo`), contracts, the earlier container setup (demo/l3/README.md) |
-| `demo/host_ws/` | the Autoware overlay: `tier4_system_launch` without Autoware's MRM nodes, `autoware_ndt_scan_matcher` starting the GPU NDT, the availability gate, the hazard restamp |
 | `tools/eval/` | the evaluation: one traced act on the board, timeline merge, analysis, rendering |
 | `tools/models/` | builds and publishes Autoware's TensorRT engines |
 | `third-party/safety-island/` | the safety island (submodule) |
-| `third-party/cuda_ndt_matcher/` | the GPU NDT (submodule), built against Autoware 2.1.0 in its own workspace (`just l3 cuda-ndt`), under the overlay |
+| `third-party/autoware/` | the demo's Autoware workspace (submodule, [2026-rtss-autoware](https://github.com/NEWSLabNTU/2026-rtss-autoware)): `tier4_system_launch` without Autoware's MRM nodes, the availability gate, the hazard restamp, and `autoware_ndt_scan_matcher` starting the GPU NDT ([cuda_ndt_matcher](https://github.com/NEWSLabNTU/cuda_ndt_matcher), its submodule). `just l3 host-ws` builds it, then the takeover nodes on top |
 | `docs/` | setup, usage, booth checklist, design, results; `experiments/` holds recorded runs, `slides/` the talk |
 
 ## Related repositories

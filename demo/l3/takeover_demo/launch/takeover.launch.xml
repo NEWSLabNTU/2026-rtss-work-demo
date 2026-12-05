@@ -5,8 +5,8 @@
 
      Autoware must be launched with
        operation_mode_availability_topic:=/system/operation_mode/availability_raw
-     (the demo/host_ws overlay's argument), so that availability_gate (the C++ node of
-     demo/host_ws/src/availability_gate, phase8-W16/W24), not the stock
+     (the third-party/autoware overlay's argument), so that availability_gate (the C++ node of
+     third-party/autoware/src/availability_gate, phase8-W16/W24), not the stock
      converter, is the publisher of the topic the island guards. -->
 <launch>
   <arg name="max_speed_kmh" default="30.0" description="ODD speed bound (phase-8 decision 2)"/>

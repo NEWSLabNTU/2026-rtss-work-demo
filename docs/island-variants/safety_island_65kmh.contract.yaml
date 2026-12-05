@@ -66,7 +66,7 @@
 #     (getContinuousTopic), which is DRIVE and the planner's indicator, the
 #     same values the island sent (use_parking_after_stopped: false).
 #   mrm_handler /system/fail_safe/emergency_holding: read only by the host's
-#     hazard_status_converter (demo/host_ws remap, gap G10), which reads a
+#     hazard_status_converter (third-party/autoware remap, gap G10), which reads a
 #     missing sample as false, the only value the island could send with
 #     use_emergency_holding: false.
 # Kept although the simulator never shows it: /system/emergency/hazard_lights_cmd,

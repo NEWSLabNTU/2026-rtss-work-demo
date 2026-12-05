@@ -2,5 +2,5 @@
 # only these; the island submodule and build trees stay out of the context.
 *
 !demo/l3/
-!demo/host_ws/src/
+!third-party/autoware/src/
 !demo/map/

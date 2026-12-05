@@ -23,7 +23,7 @@
 # demo/carla/act_trigger.py and the act's socket; unset, `true`, a no-op).
 #
 # Every recipe runs under `env -i`: the login shell on this host carries
-# demo/host_ws/install ahead of /opt/autoware and the Cyclone env of .envrc.
+# third-party/autoware/install-<ver> ahead of /opt/autoware and the Cyclone env of .envrc.
 # ZENOH_RUNTIME as in the L3 image (demo/l3/README.md trap 2c): with zenoh's
 # Net runtime on one worker a session deadlocks under the join churn of ~200
 # peer sessions; C1's first start hung one composable (iv_msgs) in its
@@ -208,7 +208,7 @@ ego-orin *args="":
     fi
     args+=" lidar_detection_model:=$ldm"
     args+=" operation_mode_availability_topic:=/system/operation_mode/availability_raw"
-    args+=" l3_diagnostic_graph_path:=$ws/{{CARLA_GRAPH}} ${CARLA_EGO_ARGS:-} {{args}}"
+    args+=" l3_diagnostic_graph_path:=$PWD/third-party/autoware/install-{{AUTOWARE_VERSION}}/tier4_system_launch/{{CARLA_GRAPH}} ${CARLA_EGO_ARGS:-} {{args}}"
     log_dir="$PWD/build/carla-ego-orin/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$log_dir"
     # EGO_WEB: play_launch's web UI address (EGO_WEB=off: none)
     web="--web-addr ${EGO_WEB:-0.0.0.0:8082}"; [ "${EGO_WEB:-}" = off ] && web="--disable-web-ui"
@@ -270,7 +270,7 @@ ego:
     fi
     args+=" lidar_detection_model:=$ldm"
     args+=" operation_mode_availability_topic:=/system/operation_mode/availability_raw"
-    args+=" l3_diagnostic_graph_path:=$ws/{{CARLA_GRAPH}} ${CARLA_EGO_ARGS:-}"
+    args+=" l3_diagnostic_graph_path:=$PWD/third-party/autoware/install-{{AUTOWARE_VERSION}}/tier4_system_launch/{{CARLA_GRAPH}} ${CARLA_EGO_ARGS:-}"
     exec just carla _env "echo \"carla ego: \$EGO_RMW_IMPLEMENTATION, domain \$EGO_ROS_DOMAIN_ID\"; echo \"carla ego: args $args\"; exec just -f \"{{SCENSIM_DIR}}/justfile\" ego-av play_launch_args:=\"-c $PWD/demo/carla/play_launch.yaml\" $args"
 
 # takeover_demo beside the CARLA ego: gate, odd_monitor, HMI, hazard relay (blocks). C1
