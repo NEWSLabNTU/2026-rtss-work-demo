@@ -86,6 +86,7 @@ start() {
       -E PATH=$UNIT_PATH -E HOME=\"\$HOME\" -E USER=\"\$USER\" \
       $( [ "$host" = orin ] && echo "-E AUTOWARE_VERSION=${AUTOWARE_VERSION:-2.1.0}" ) \
       $( [ "$host" = orin ] && [ -n "${CARLA_VERSION:-}" ] && echo "-E CARLA_VERSION=$CARLA_VERSION" ) \
+      $( [ "$host" = orin ] && [ -n "${NDT_IMPL:-}" ] && echo "-E NDT_IMPL=$NDT_IMPL" ) \
       $( [ "$host" = orin ] && [ -n "${ORIN_SCENSIM_DIR:-}" ] && echo "-E SCENSIM_DIR=$ORIN_SCENSIM_DIR" ) \
       $( [ -n "${VEHICLE_MODEL:-}" ] && echo "-E VEHICLE_MODEL=$VEHICLE_MODEL" ) \
       $( [ "$host" = laptop ] && for v in LIDAR_CHANNELS CARLA_HOST WORLD_BIND CARLA_VERSION; do \

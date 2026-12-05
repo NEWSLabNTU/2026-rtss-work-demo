@@ -103,6 +103,8 @@ check:
     [ "$bad" = 0 ] && echo "carla check: ok"
     exit $bad
 
+# NDT_IMPL: the ego's NDT, stock (default, Autoware's autoware_ndt_scan_matcher) or cuda
+# (the GPU NDT, cuda_ndt_matcher, which third-party/autoware builds and can start instead).
 [private]
 _env cmd:
     #!/usr/bin/env bash
@@ -117,7 +119,7 @@ _env cmd:
         CARLA_VERSION="{{CARLA_VERSION}}" ${SCENSIM_VEHICLES:+SCENSIM_VEHICLES="$SCENSIM_VEHICLES"} \
         EGO_ROS_DOMAIN_ID="${EGO_ROS_DOMAIN_ID:-10}" EGO_RMW_IMPLEMENTATION=rmw_zenoh_cpp \
         ${ZENOH_CONFIG_OVERRIDE:+"ZENOH_CONFIG_OVERRIDE=$ZENOH_CONFIG_OVERRIDE"} \
-        SAI_ACT_TRIGGER="${SAI_ACT_TRIGGER:-true}" ${NDT_IMPL:+NDT_IMPL="$NDT_IMPL"} \
+        SAI_ACT_TRIGGER="${SAI_ACT_TRIGGER:-true}" NDT_IMPL="${NDT_IMPL:-stock}" \
         ZENOH_RUNTIME="(net: (worker_threads: 8))" \
         bash -c '{{cmd}}'
 

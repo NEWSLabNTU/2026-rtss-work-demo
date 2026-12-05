@@ -111,9 +111,9 @@ flowchart LR
   until the island reports an emergency stop, then only the island's.
 - **No bridge to the board.** The island is a zenoh-pico client of a zenoh router on the Orin,
   over the serial link, so it joins Autoware's ROS 2 domain directly.
-- **Localization on the GPU.** Autoware's NDT scan matcher is replaced by
+- **Localization: Autoware's own NDT.** The Autoware workspace also builds a GPU NDT,
   [cuda_ndt_matcher](https://github.com/NEWSLabNTU/cuda_ndt_matcher), with the same topics,
-  services and parameters.
+  services and parameters; `NDT_IMPL=cuda` before a `just booth` command runs it instead.
 
 Design notes: [docs/design/carla-island-demo.md](docs/design/carla-island-demo.md). The island's
 topic contract: `src/safety_island_bringup/launch/safety_island.contract.yaml` in
@@ -227,7 +227,7 @@ just eval selftest           # the evaluation tools' selftest
 | `tools/eval/` | the evaluation: traced runs on the board, timeline merge, analysis, plots |
 | `tools/models/` | builds Autoware's TensorRT engines for the Orin |
 | `third-party/safety-island/` | the safety island (submodule) |
-| `third-party/autoware/` | the demo's Autoware workspace (submodule): Autoware's launch without its MRM, the availability gate, and the GPU NDT |
+| `third-party/autoware/` | the demo's Autoware workspace (submodule): Autoware's launch without its MRM, the availability gate, and the GPU NDT (off by default) |
 | `docs/` | setup, usage, the desk checklist, design notes; `experiments/` holds recorded runs |
 
 ## Related repositories
@@ -237,7 +237,7 @@ just eval selftest           # the evaluation tools' selftest
 | [NEWSLabNTU/2026-rtss-safety-island](https://github.com/NEWSLabNTU/2026-rtss-safety-island) | the safety island: Autoware's MRM nodes ported to nano-ros on Zephyr |
 | [NEWSLabNTU/2026-rtss-autoware](https://github.com/NEWSLabNTU/2026-rtss-autoware) | the demo's Autoware workspace |
 | [NEWSLabNTU/nano-ros](https://github.com/NEWSLabNTU/nano-ros) | ROS 2 for microcontrollers, the island's runtime |
-| [NEWSLabNTU/cuda_ndt_matcher](https://github.com/NEWSLabNTU/cuda_ndt_matcher) | NDT localization on the GPU |
+| [NEWSLabNTU/cuda_ndt_matcher](https://github.com/NEWSLabNTU/cuda_ndt_matcher) | NDT localization on the GPU (optional, `NDT_IMPL=cuda`) |
 | [NEWSLabNTU/scensim](https://github.com/NEWSLabNTU/scensim) | runs OpenSCENARIO scenarios with Autoware in CARLA |
 | [NEWSLabNTU/play_launch](https://github.com/NEWSLabNTU/play_launch) | the ROS 2 launcher and contract checker |
 | [autowarefoundation/L4SafetyIsland_Implementation](https://github.com/autowarefoundation/L4SafetyIsland_Implementation) | the Autoware Foundation's L4 safety island design, whose scenarios this work runs next |
