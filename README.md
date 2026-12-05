@@ -217,16 +217,16 @@ flowchart TD
     FRESH -- yes --> ACTN
     FRESH -- no --> CLEAN["2 clean<br/>stop every rtss-* unit on both hosts,<br/>thaw, end dangling processes;<br/>keep CARLA if healthy"]
     CLEAN --> UP["3 bring-up<br/>router, island, Autoware, takeover nodes,<br/>RViz, scenario side, acb, view"]
-    UP -- "fails" --> RETRY["clean everything, CARLA included,<br/>bring up once more"]
+    UP -- "fails" --> RETRY["clean again (CARLA restarts<br/>only if unhealthy), bring up once more"]
     RETRY --> ACTN
     UP -- healthy --> ACTN["4 the act<br/>island reset, scenario on the laptop,<br/>a cue line per phase"]
     ACTN --> RES["5 result and verdict"]
     RES --> HOLD{"Enter or Ctrl-C"}
     HOLD -- Enter --> LEAVE(["booth stays up;<br/>the next act cleans it"])
-    HOLD -- Ctrl-C --> DOWN(["everything stopped<br/>on both hosts"])
+    HOLD -- Ctrl-C --> DOWN(["everything stopped on both hosts<br/>except CARLA, kept for the next act"])
 ```
 
-Ctrl-C at any step goes straight to "everything stopped".
+Ctrl-C at any step goes straight to "everything stopped except CARLA".
 
 ```sh
 just booth odd-exit        # the vehicle leaves its ODD, nobody answers: the island's comfortable stop
@@ -254,8 +254,8 @@ result: the island detected the fault 329 ms after the last good input; ...
   request, its MRM operators, the velocity limit, its emergency commands, and the heartbeat it
   watches (`SILENT for 1 s` when the heartbeat stops). It only subscribes, so it is safe beside
   an act.
-- **Ctrl-C** at any point stops everything on the laptop and the Orin, CARLA included (about
-  40 s).
+- **Ctrl-C** at any point stops everything on the laptop and the Orin **except CARLA** (about
+  30 s). The next act reuses that CARLA. Only `just booth clean` stops CARLA too.
 - After the act, the booth stays up with the stopped car on screen. Press **Enter** to leave it;
   the next act cleans up first.
 - Run the acts in any order, one after another. Each starts from a clean state.

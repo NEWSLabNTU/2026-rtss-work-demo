@@ -66,7 +66,7 @@ Each runs every step (tools/booth/demo.sh):
    restarts too.
 3. **Bring-up.** The router comes up, then the island (reset, `/mrm_handler`), Autoware, the
    takeover nodes and RViz. On the laptop, the scenario side, acb (`/clock`) and the chase view
-   follow. A failed bring-up cleans everything (CARLA included) and retries once.
+   follow. A failed bring-up cleans again (CARLA restarts only if it is unhealthy) and retries once.
 4. **The act.** The island is reset and the takeover nodes are fresh. The scenario then runs on
    the laptop, and a cue line marks each phase, timed from the command:
    ```
@@ -78,9 +78,10 @@ Each runs every step (tools/booth/demo.sh):
    [2:47] scenario verdict: PASS
    ```
 5. **After.** The booth stays up, so the stopped car stays on the screens. Press **Enter** to
-   leave it running; the next act cleans it up. Press **Ctrl-C** to stop everything.
+   leave it running; the next act cleans it up. Press **Ctrl-C** to stop everything but CARLA.
 
-**Ctrl-C at any point** stops everything on the laptop and the Orin, CARLA included. It thaws
+**Ctrl-C at any point** stops everything on the laptop and the Orin except CARLA, which the next
+act reuses (`just booth clean` stops CARLA too). It thaws
 any frozen process and ends dangling ones, and takes about 40 s. A second Ctrl-C does not cut
 it short.
 

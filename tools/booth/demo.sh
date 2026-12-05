@@ -19,15 +19,16 @@
 #                  CARLA is kept (it answers RPC with Town01); anything else restarts.
 #   3. bring-up    router, island (reset over SWD, /mrm_handler on the graph), Autoware,
 #                  takeover nodes, RViz, the laptop's scenario side, acb (/clock), the view;
-#                  on a failure: clean everything, CARLA included, and try once more
+#                  on a failure: clean again (CARLA restarts only if unhealthy), try once more
 #   4. the act     a fresh island and takeover nodes, the scenario on the laptop, and a
 #                  cue line per phase with the time since the command
 #   5. result      this run's measured reaction, then the scenario's verdict
 # Steps 2-3 are skipped when `prepare` (or a bring-up) left the booth up, unused and healthy.
 #
-# Ctrl-C at any point stops everything on the laptop and the Orin, CARLA included, and
-# ends the dangling processes. After the act the booth stays up (the stopped car stays
-# on the screens) until Ctrl-C or Enter; the next command starts from a clean state.
+# Ctrl-C at any point stops everything on the laptop and the Orin except CARLA, and ends
+# the dangling processes; the next act reuses that CARLA. Only `demo.sh clean` (just booth
+# clean) stops CARLA too. After the act the booth stays up (the stopped car stays on the
+# screens) until Ctrl-C or Enter; the next command starts from a clean state.
 set -uo pipefail
 BOOTH="$(dirname "$(readlink -f "$0")")/booth.sh"
 # shellcheck source=booth.sh
@@ -45,18 +46,21 @@ cue() {
 ORIN_UNITS="router island-gateway ego takeover rviz act"
 LAPTOP_UNITS="carla-server router carla-sim acb"
 
-# ---- Ctrl-C: everything down --------------------------------------------------------
+# ---- Ctrl-C: everything down but CARLA ---------------------------------------------
 TEARING=""
 teardown() {
   [ -n "$TEARING" ] && return; TEARING=1
   trap '' INT TERM                      # a second Ctrl-C must not cut the teardown short
-  echo; say "stopping everything on the laptop and the Orin (about 30 s)"
+  echo; say "stopping everything on the laptop and the Orin but CARLA (about 30 s)"
   rm -f "$FRESH" "$PAUSE"
   alive orin act && { fault clear >/dev/null 2>&1; sleep 1; }
   pgrep -u "$USER" -x availability_ga >/dev/null && hpc_restore >/dev/null 2>&1
-  down >/dev/null 2>&1
+  bash "$REPO/tools/booth/reap.sh" >/dev/null   # thaw first: a frozen process cannot stop
+  local p
+  for p in scenario carla-view acb carla-sim router; do stop laptop "$p" >/dev/null 2>&1; done
+  for p in act rviz takeover ego island-gateway router; do stop orin "$p" >/dev/null 2>&1; done
   reap_both
-  say "everything stopped"
+  say "stopped; CARLA keeps running for the next act (just booth clean stops it too)"
   exit 130
 }
 trap teardown INT TERM
@@ -146,8 +150,8 @@ up_healthy() {
 bringup() {
   cue "bring-up: router, island, Autoware, CARLA side (about 1.5 min)"
   if ! up_healthy; then
-    say "bring-up failed: cleaning everything, CARLA included, and trying once more"
-    clean
+    say "bring-up failed: cleaning again (CARLA restarts only if unhealthy) and trying once more"
+    clean keep-carla
     up_healthy || die "bring-up failed twice: see \`just booth status\` and \`just booth logs <part>\` (docs/booth.md, \"When something is wrong\")"
   fi
   touch "$FRESH"
@@ -238,13 +242,13 @@ print(f'result: incomplete (see {sys.argv[1]})' if d is None or b is None else
 E
   fi
   rm -f "$PAUSE"
-  say "the scenario runs to its end for its verdict (up to 2 min; Ctrl-C stops everything)"
+  say "the scenario runs to its end for its verdict (up to 2 min; Ctrl-C stops all but CARLA)"
   local t=0; while alive laptop scenario && [ $t -lt 150 ]; do sleep 3; t=$((t + 3)); done
   local rc; rc=$(on laptop "cat build/booth/scenario.rc 2>/dev/null")
   cue "scenario verdict: $([ "$rc" = 0 ] && echo PASS || echo "FAIL (exit ${rc:-none}; see just booth logs scenario)")"
   echo "evidence: $out"
   if [ -t 0 ] && [ "${DEMO_HOLD:-1}" != 0 ]; then   # DEMO_HOLD=0: return at once (recordings)
-    echo "The booth stays up. Ctrl-C: stop everything.  Enter: leave it running (the next act cleans up)."
+    echo "The booth stays up. Ctrl-C: stop all but CARLA.  Enter: leave it running (the next act cleans up)."
     read -r _ || true
   fi
 }
