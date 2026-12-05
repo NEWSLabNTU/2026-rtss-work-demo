@@ -149,11 +149,16 @@ class View:
     def mount(self):
         """(transform, attachment). Straight behind, a spring arm (smooth, never inside a
         wall); orbited, a rigid mount, since the spring arm points the camera along the
-        hero whatever the yaw."""
+        hero whatever the yaw. `pitch` is the camera's angle to the horizon either way: the
+        spring arm tilts the camera by the arm's own angle, atan(up / dist), on top of the
+        pitch it is given (at 6 m back and 2.5 m up a pitch of -8 looked 30.6 degrees down,
+        the road ahead behind the banner; booth screenshot 2026-12-05), so that is added back."""
         y = math.radians(self.yaw)
+        spring = abs(self.yaw) < 0.5
+        pitch = self.pitch + (math.degrees(math.atan2(self.up, self.dist)) if spring else 0.0)
         t = carla.Transform(carla.Location(x=-self.dist * math.cos(y), y=-self.dist * math.sin(y), z=self.up),
-                            carla.Rotation(yaw=self.yaw, pitch=self.pitch))
-        a = carla.AttachmentType.SpringArmGhost if abs(self.yaw) < 0.5 else carla.AttachmentType.Rigid
+                            carla.Rotation(yaw=self.yaw, pitch=pitch))
+        a = carla.AttachmentType.SpringArmGhost if spring else carla.AttachmentType.Rigid
         return t, a
 
 
