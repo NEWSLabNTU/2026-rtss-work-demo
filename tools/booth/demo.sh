@@ -124,20 +124,32 @@ clean() {   # clean [keep-carla]
 }
 
 # ---- 3. bring-up ---------------------------------------------------------------------
-healthy() {
+# unhealthy: what is missing ("" when healthy). A graph query can miss under load: callers retry.
+unhealthy() {
   local p
-  for p in $ORIN_UNITS; do alive orin "$p" || return 1; done
-  for p in $LAPTOP_UNITS; do alive laptop "$p" || return 1; done
-  clock_ok && board_nodes_ok
+  for p in $ORIN_UNITS; do alive orin "$p" || { echo "orin rtss-$p not running"; return; }; done
+  for p in $LAPTOP_UNITS; do alive laptop "$p" || { echo "laptop rtss-$p not running"; return; }; done
+  clock_ok || { echo "no /clock"; return; }
+  board_nodes_ok || echo "no island nodes on the graph"
+}
+healthy() { [ -z "$(unhealthy)" ]; }
+# up_healthy: up, then healthy within 3 checks 10 s apart (in a subshell: die ends only it)
+up_healthy() {
+  ( up ) || return 1
+  local i why
+  for i in 1 2 3; do
+    why=$(unhealthy); [ -z "$why" ] && return 0
+    say "not healthy yet: $why ($i/3)"; sleep 10
+  done
+  return 1
 }
 bringup() {
-  cue "bring-up: router, island, Autoware, CARLA side (about 3 min)"
-  if ! ( up ); then
+  cue "bring-up: router, island, Autoware, CARLA side (about 1.5 min)"
+  if ! up_healthy; then
     say "bring-up failed: cleaning everything, CARLA included, and trying once more"
     clean
-    ( up ) || die "bring-up failed twice: see \`just booth logs <part>\` (docs/booth.md, \"When something is wrong\")"
+    up_healthy || die "bring-up failed twice: see \`just booth status\` and \`just booth logs <part>\` (docs/booth.md, \"When something is wrong\")"
   fi
-  healthy || die "the booth came up but is not healthy (no /clock or no island nodes): just booth status"
   touch "$FRESH"
   cue "booth up and healthy"
 }
