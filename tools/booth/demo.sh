@@ -153,7 +153,7 @@ arbiter() {  # the laptop command gate's lines of the newest ego run
 SEEN=""
 once() { case " $SEEN " in *" $1 "*) return 1 ;; esac; SEEN="$SEEN $1"; return 0; }
 seen() { case " $SEEN " in *" $1 "*) return 0 ;; esac; return 1; }
-wall() { grep -F "$1" "$2" | head -1 | grep -oE 'wall=[0-9.]+' | cut -d= -f2; }
+wall() { grep -F -- "$1" "$2" | head -1 | grep -oE 'wall=[0-9.]+' | cut -d= -f2; }
 
 act() {
   local name="$1" xosc

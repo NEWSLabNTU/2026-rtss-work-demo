@@ -133,20 +133,18 @@ step: **docs/setup.md**.
 
 ## Usage
 
-Everything runs from the Orin, in `~/2026-rtss-work-demo`:
+Everything runs from the Orin, in `~/2026-rtss-work-demo`, one command per act. Each command
+cleans both hosts, brings the booth up, runs the act and prints its result. Ctrl-C stops
+everything. The desk setup and the steps are in docs/booth.md.
 
 ```sh
-just booth up                                                     # start the whole demo, waiting for each part
-just booth scenario                                               # act a; answer the takeover request with:
-just booth takeover                                               #   (within the 10 s window)
-just booth scenario demo/carla/scenarios/town01_island_odd.xosc     # act b: nobody answers
-just booth scenario demo/carla/scenarios/town01_island_encore.xosc  # encore: the main computer freezes
-just booth status                                                 # units, ports, island nodes, /clock
-just booth down                                                   # stop everything on both hosts
+just booth board-check     # the board's leads, its flashed image and its zenoh link
+just booth odd-exit        # the vehicle leaves its ODD, nobody answers: the island's comfortable stop
+just booth hpc-cutoff      # the main computer freezes: the island stops the car
+just booth planner-hang    # Autoware's planning hangs: the island stops the car
+just booth prepare         # bring the booth up ahead, so the next act starts at once
+just booth clean           # stop everything on both hosts
 ```
-
-Run one scenario per ego start; between scenarios restart the ego with
-`just booth autoware-down && just booth carla-down && just booth up`.
 
 | profile | command | platform |
 | --- | --- | --- |

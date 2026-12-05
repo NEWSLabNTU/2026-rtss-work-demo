@@ -6,6 +6,18 @@ This page is for the operator. It assumes both hosts passed `./setup.sh <host> -
 systemd user unit `rtss-<part>` on its host, and the laptop's parts are started over ssh. Nothing
 needs a terminal left open.
 
+## One command per act
+
+```sh
+just booth odd-exit | hpc-cutoff | planner-hang   # clean, bring up, run the act, print the result
+just booth prepare                                # bring up ahead; the next act starts at once
+just booth board-check                            # leads, flashed image, zenoh link
+```
+
+Each act cleans both hosts first (a healthy CARLA is kept), and Ctrl-C stops everything. The
+desk, the steps and the timings are in docs/booth.md. The rest of this page covers the parts
+underneath.
+
 ## Start, check, stop
 
 ```sh

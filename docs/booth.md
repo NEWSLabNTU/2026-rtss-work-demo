@@ -11,44 +11,100 @@ needs a terminal left open.
 | AGX Orin `192.168.71.2` | the stock zenoh router `:7447`, Autoware 2.1.0 (legacy profile: 1.5.0; `just carla ego-orin`), takeover_demo, RViz on `:1`, the island gateway (serial) | `router island-gateway ego takeover rviz act` |
 | NXP MR-CANHUBK344 | the safety island (Zephyr + nano-ros), on the zenoh link | (firmware; reset over SWD) |
 
-## Cables
+## Preparing the desk
 
-1. Laptop and Orin on the direct Ethernet cable. The laptop is `192.168.71.1/24` (NM
-   connection "rtss"), the Orin is `192.168.71.2/24` (`eno1`). chrony on the Orin
-   follows the laptop.
-2. NXP board power on **P27**.
-3. NXP **P6 (DCD-LZ)** to the Orin, both leads: the **FT232R** serial cable
-   (`/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_B001UCTE-if00-port0`, the zenoh link at
-   921,600) and the **MCU-LINK** (flash, reset, SWD readout).
-4. Displays: the Orin's `:1` shows RViz, the laptop's `:1` shows the CARLA view.
+![The booth table](../slides/figures/booth_table.jpg)
 
-Check: `ls /dev/serial/by-id/` on the Orin lists the FTDI and the MCU-LINK, and
-`ping 192.168.71.1` answers.
+Left to right: the laptop (CARLA), the Orin's screen with RViz (Autoware), the keyboard,
+the Orin, and the NXP board beside it. The board is flashed beforehand and keeps its image
+across power cycles; it needs no command to start.
 
-## Run
+1. **Network.** The laptop and the Orin on the direct Ethernet cable. The laptop is
+   `192.168.71.1/24` (NM connection "rtss"), the Orin `192.168.71.2/24` (`eno1`). chrony on
+   the Orin follows the laptop.
+2. **Board power** on **P27**. The island boots and waits for the zenoh router.
+3. **Board to Orin, two USB leads** from the board's **P6 (DCD-LZ)**, both into the Orin:
+   - the **FT232R** serial lead: the zenoh link at 921,600 Bd (`/dev/ttyUSB0`);
+   - the **MCU-LINK**: the hardware reset before each act (after an MRM the island stays
+     latched until it reboots), the flash and the health check.
+4. **Displays.** The Orin's `:1` (TurboVNC) shows RViz, the laptop's `:1` shows the CARLA
+   chase view. Both machines logged in.
+5. **Check:** `just booth board-check` on the Orin. It reports the two leads, compares the
+   board's flash with the booth image over SWD (attached: the island is not halted or
+   reset), and checks that the island's `/mrm_handler` appears on the ROS graph:
+
+   ```
+   [booth] serial lead (FT232R): present
+   [booth] MCU-LINK: present
+   [booth] booth image here: 18b3c34ecf4e
+   [booth] firmware: the booth image (board_image: flash matches zephyr.elf ...)
+   [booth] zenoh link: the island's /mrm_handler is on the graph
+   [booth] board: HEALTHY
+   ```
+
+   If the firmware is not the booth image: `just booth board-flash` (asks first; it stops the
+   island gateway itself, builds the image if needed and retries the known FAULT ACK flake).
+
+## Running the demo
+
+Every command runs on the **Orin**, in `~/2026-rtss-work-demo` (or over
+`ssh -t jetson@192.168.71.2 'cd 2026-rtss-work-demo && just booth <act>'`). One command per act:
 
 ```sh
-cd ~/2026-rtss-work-demo
-just booth up                 # router, island, CARLA, Autoware, takeover, RViz, acb, view
-just booth scenario           # act a (town01_island_takeover); one scenario per ego start
-just booth status
-just booth down               # everything, in reverse
+just booth odd-exit       # the vehicle leaves its ODD, nobody answers: the island's comfortable stop
+just booth hpc-cutoff     # the main computer freezes: the island stops the car (also: just booth pitch)
+just booth planner-hang   # Autoware's planning hangs: the island stops the car
 ```
 
-Parts alone (each waits for its own readiness):
+Each runs every step (tools/booth/demo.sh):
+
+1. **Preflight.** The laptop answers. Both board leads are on the Orin. The laptop's checkout is
+   fast-forwarded to the Orin's commit. The displays exist, and the clocks agree.
+2. **Clean.** Every `rtss-*` unit on both hosts is stopped, and frozen processes are thawed.
+   Dangling demo processes outside the units are ended (tools/booth/reap.sh), and the demo's
+   ports are free. A running CARLA is kept if it answers RPC with Town01; otherwise it
+   restarts too.
+3. **Bring-up.** The router comes up, then the island (reset, `/mrm_handler`), Autoware, the
+   takeover nodes and RViz. On the laptop, the scenario side, acb (`/clock`) and the chase view
+   follow. A failed bring-up cleans everything (CARLA included) and retries once.
+4. **The act.** The island is reset and the takeover nodes are fresh. The scenario then runs on
+   the laptop, and a cue line marks each phase, timed from the command:
+   ```
+   [1:21] planner running: the car is about to drive   <- the demo screen
+   [1:36] FAULT: Autoware's planning frozen; the rest runs on
+   [1:36] island: emergency stop, its braking command passes to the car
+   [1:39] island: standstill
+   result: the island detected the fault 329 ms after the last good input; ...
+   [2:47] scenario verdict: PASS
+   ```
+5. **After.** The booth stays up, so the stopped car stays on the screens. Press **Enter** to
+   leave it running; the next act cleans it up. Press **Ctrl-C** to stop everything.
+
+**Ctrl-C at any point** stops everything on the laptop and the Orin, CARLA included. It thaws
+any frozen process and ends dangling ones, and takes about 40 s. A second Ctrl-C does not cut
+it short.
+
+Measured on 2026-12-05:
+
+| start state | to standstill | to verdict |
+| --- | --- | --- |
+| prepared (`just booth prepare` beforehand) | 1:39 | 2:47 |
+| previous act's booth, CARLA kept | 3:05 | 4:10 |
+| everything stopped | 2:58 | 4:06 |
+
+For a timed slot, run `just booth prepare` (about 1.5 min) before the session. The act then
+skips steps 2 and 3: the car drives at about 1:20, and the island stops it about 15 s later.
+`just booth clean` stops everything without running an act. Evidence of each act goes to
+`build/demo/<time>-<act>/`.
+
+Parts alone, for diagnosis:
 
 ```sh
-just booth island-up / just booth island-down       # gateway + board reset + /mrm_handler on the graph
-just booth autoware-up / just booth autoware-down   # router + Autoware ("Startup complete") + takeover + RViz
-just booth carla-up / just booth carla-down         # laptop: CARLA (2000) + router + carla-sim (5560) + acb (/clock) + view
-just booth island-flash                        # build if needed, flash the booth image with the LEDs (asks first; gateway must be down)
-just booth logs ego -f                         # build/booth/<part>.log on its host (ego, takeover, island-gateway, acb, carla-sim, ...)
-```
-
-Between scenarios, restart the ego side: one scenario per ego start (scensim G64).
-
-```sh
-just booth autoware-down && just booth carla-down && just booth up
+just booth status                              # every unit, the ports, the island's nodes, /clock
+just booth logs ego -f                         # build/booth/<part>.log on its host (ego, takeover, island-gateway, acb, carla-sim, scenario, ...)
+just booth up / just booth down                # everything, without an act
+just booth island-up / autoware-up / carla-up  # one part, waiting for its readiness (and -down)
+just booth scenario <xosc>                     # one scenario on the up booth (one per ego start)
 ```
 
 ## Order, and why
