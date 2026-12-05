@@ -36,6 +36,7 @@
        refuses any argument it does not know, an empty one included. -->
   <node pkg="availability_gate" exec="gate-rt" name="availability_gate" output="screen">
     <param name="odd_timeout_s" value="1.0"/>
+    <param name="period_ms" value="10"/>
     <param name="hold_on_clock_stall" value="$(var hold_on_clock_stall)"/>
   </node>
 

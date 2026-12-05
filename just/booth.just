@@ -56,6 +56,10 @@ hpc-loss:
 hpc-restore:
     tools/booth/booth.sh hpc-restore
 
+# The RTSS@Work pitch's live act (S1) on the up booth, with timed cues and its result.
+pitch:
+    tools/booth/pitch.sh
+
 # Inject or clear a fault by hand, through rtss-act (the scenario's path):
 # hpc-lost (S1: Autoware + heartbeat frozen), planner-stuck (S3b: the planning
 # containers frozen), planner-stuck-silent (S3b with Autoware's topic monitors

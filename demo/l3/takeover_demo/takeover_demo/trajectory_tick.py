@@ -15,9 +15,11 @@ hold_on_clock_stall (the CARLA path, as availability_gate's): Autoware plans
 on sim-time timers, so a paused simulator (CARLA in synchronous mode between
 ticks, a scenario's reset) silences the planner with the whole world frozen.
 That is not a stuck planner. While /clock is silent for longer than
-clock_stall_s this node advances the sequence itself every period_s; a
-running /clock with no new trajectory is the planner's fault and is not
-covered.
+clock_stall_s (0.1) this node advances the sequence itself every period_s
+(0.05); a running /clock with no new trajectory is the planner's fault and is
+not covered. Both are short so that the hold starts well inside the island's
+trajectory_tick_timeout (0.3 s): the last trajectory can come up to one
+planning period (~0.1-0.15 s) before /clock stops.
 
 This node runs in rtss-takeover beside the heartbeat, so the HPC-loss
 scenario (both frozen) silences it too; the island then has the heartbeat's
@@ -42,8 +44,8 @@ class TrajectoryTick(Node):
     def __init__(self):
         super().__init__('trajectory_tick')
         self.hold = self.declare_parameter('hold_on_clock_stall', False).value
-        self.clock_stall_s = self.declare_parameter('clock_stall_s', 0.3).value
-        period = self.declare_parameter('period_s', 0.1).value
+        self.clock_stall_s = self.declare_parameter('clock_stall_s', 0.1).value
+        period = self.declare_parameter('period_s', 0.05).value
         self.seq = 0
         self.last_stamp = None
         self.last_new_t = None

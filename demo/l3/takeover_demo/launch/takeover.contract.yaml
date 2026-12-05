@@ -13,8 +13,8 @@
 # Rates on timer-driven outputs are not written: the checker derives them
 # from the timers (`rate_hz: 10` in the launch file). Other rates are the
 # nodes' own parameters (`rate_hz: 10` in the launch file) or,
-# for the gate (phase8-W24: W16's C++ availability_gate), its own 10 Hz wall
-# timer (period_ms 100, the node's default): it republishes the LATEST raw
+# for the gate (phase8-W24: W16's C++ availability_gate), its own 100 Hz wall
+# timer (period_ms 10 in the launch file since 2026-12; the node's default is 100): it republishes the LATEST raw
 # sample on every tick while that sample is younger than 1 s, so its output
 # rate no longer follows the converter's gaps; that is what the island's
 # contract requires on the same topic (min_rate_hz 10, max_age 500 ms).
@@ -49,13 +49,16 @@ nodes:
       odd_timeout_s: { type: double }
       hold_on_clock_stall: { type: bool }
       clock_stall_ms: { type: integer }
+      # 10 since 2026-12 (the L4 reaction budget: the island can only see a
+      # lost HPC as fast as the heartbeat comes); the node's default is 100.
+      period_ms: { type: integer }
     paths:
-      # phase8-W24: timer-driven (W16's C++ gate). Each 100 ms tick publishes
+      # phase8-W24: timer-driven (W16's C++ gate). Each 10 ms tick publishes
       # the latest raw sample with autonomous &= !odd_exit, while that sample
       # is younger than raw_max_age_ms (1000); older, nothing (a dead
       # converter still silences the stream, 1 s later).
       on_timer:
-        trigger: { timer: { rate: 10Hz } }
+        trigger: { timer: { rate: 100Hz } }
         output: [availability]
     sub:
       # Read-latest since W24: the timer, not the raw sample, sets the cadence.
@@ -63,7 +66,7 @@ nodes:
       # Read-latest; silent for more than odd_timeout_s reads as "ODD left".
       odd_exit: { min_rate: 10Hz, max_age: 1s, qos: { depth: 1 }, state: true }
     pub:
-      # 10 Hz is derived from the timer (W24); play_launch reports a stated rate as redundant.
+      # 100 Hz is derived from the timer (W24); play_launch reports a stated rate as redundant.
       availability: { qos: { depth: 1, durability: volatile } }
 
   takeover_hmi:

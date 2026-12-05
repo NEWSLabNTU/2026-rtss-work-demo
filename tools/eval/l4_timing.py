@@ -31,7 +31,12 @@ def run(d):
     act = (d / 'act.log').read_text() if (d / 'act.log').exists() else ''
     arb = (d / 'arbiter.log').read_text() if (d / 'arbiter.log').exists() else ''
     tko = (d / 'takeover.log').read_text() if (d / 'takeover.log').exists() else ''
-    day = datetime.datetime.now(datetime.timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    # the run's own UTC day (its files' mtime), not today's: a run read on a later day
+    # would otherwise come out 86,400 s long
+    stamp = max((f.stat().st_mtime for f in d.iterdir() if f.is_file()), default=None)
+    when = (datetime.datetime.fromtimestamp(stamp, datetime.timezone.utc) if stamp
+            else datetime.datetime.now(datetime.timezone.utc))
+    day = when.replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
     r = {'run': d.name, 'junit': (d / 'junit.txt').read_text().strip() if (d / 'junit.txt').exists() else '?'}
     m = re.search(r'act_listener (\S+) mono=\S+: (\S+): frozen \(t0\)', act)
     if m:

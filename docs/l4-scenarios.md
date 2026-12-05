@@ -58,15 +58,17 @@ t0), and for `hpc-lost` the frozen heartbeat's last publish, read from its `/dev
 
 **The island (2026-rtss-safety-island, mrm_handler):**
 
-- S1: the availability stream (the heartbeat, 10 Hz from `availability_gate`) is silent for
-  `timeout_operation_mode_availability` (0.5 s): emergency stop at once, no takeover request.
-- S3b: `trajectory_tick_timeout` (1.0 s) with no new trajectory while AUTONOMOUS: the HPC's
+- S1: the availability stream (the heartbeat, 100 Hz from `availability_gate`, `period_ms` 10)
+  is silent for `timeout_operation_mode_availability` (50 ms while Autoware drives: control
+  and operation mode AUTONOMOUS and the planner started; `_idle`, 0.5 s, otherwise): emergency
+  stop at once, no takeover request. The island's handler ticks at 100 Hz.
+- S3b: `trajectory_tick_timeout` (0.3 s) with no new trajectory while AUTONOMOUS: the HPC's
   commands are invalid, emergency stop at once, latched. The full trajectory (~20 KB at
   10 Hz) does not fit the 921,600-baud link, so `trajectory_tick` (takeover_demo, in
   `rtss-takeover`) sends a `safety_island_msgs/HpcHeartbeat` per new trajectory on
   `/si/in/trajectory_tick`; only a sequence advance counts, and the island times the gaps on
-  its own clock. While `/clock` is stalled (a paused simulator) the relay keeps the sequence
-  moving: a frozen world is not a stuck planner.
+  its own clock. While `/clock` is stalled for 0.1 s (a paused simulator) the relay keeps the
+  sequence moving: a frozen world is not a stuck planner.
 - Both: a takeover request is made only while the comfortable stop is available (a takeover
   window is safe only while the car can still drive); the standstill that ends the MRM is
   judged from the vehicle's `/vehicle/status/velocity_status`, not from localization.
@@ -90,7 +92,29 @@ laptop by chrony, a few ms apart):
 - detect: the island's EMERGENCY_STOP at the laptop's gate; brake: the first island command
   the gate passes to the car; stop: the island's MRM_SUCCEEDED
 
-### Measured (2026-12-04, 10 runs each, all passed)
+### Measured
+
+#### 100 Hz heartbeat (2026-12-04, 4 + 3 runs, all passed)
+
+The current island: heartbeat 100 Hz, 50 ms while driving, the handler at 100 Hz, the planner
+check at 0.3 s. Raw runs: build/l4runs/batch-1204-tight. Milliseconds; median / max.
+
+| | S1 (from the last heartbeat) | S3b (from the last new trajectory) |
+|---|---|---|
+| island detects (EMERGENCY_STOP at the gate) | 77.7 / 99.8 | 327.9 / 328.6 |
+| first island command to the car | 98.6 / 103.8 | 353.2 / 355.9 |
+| from the freeze (t0) to that command | 93.0 / 96.0 | 350.0 / 356.0 |
+| that command to standstill (MRM_SUCCEEDED) | 3143 / 3169 | 2780 / 2788 |
+
+Why 50 ms and not L4's 30 ms (3 missed beats): on the board, while driving, the heartbeat
+arrived up to 36-46 ms apart (the UART's queueing; `tools/eval/island_gaps.py` reads the
+island's own gap counters over SWD), and outside a drive up to ~200 ms (bring-up, the ego's
+spawn). The contract's `max_age` stays 500 ms (`timeout_operation_mode_availability_idle`):
+nano-ros's runtime monitor enforces it at all times, and 50 ms there latched the safe state
+on bring-up gaps. Known issue: about 1 in 10 engagements shows a ~100 ms EMERGENCY_STOP right
+after engagement (first fault: the current mode unavailable), then NORMAL.
+
+#### 10 Hz baseline (2026-12-04, 10 runs each, all passed)
 
 The booth as shipped: CARLA 1.0 + Autoware 2.1.0 on the Orin (MAXN, the engine builds
 paused), the island image of 2026-rtss-safety-island#24. Milliseconds; median / p95 / max.
