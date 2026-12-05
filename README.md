@@ -133,18 +133,78 @@ step: **docs/setup.md**.
 
 ## Usage
 
-Everything runs from the Orin, in `~/2026-rtss-work-demo`, one command per act. Each command
-cleans both hosts, brings the booth up, runs the act and prints its result. Ctrl-C stops
-everything. The desk setup and the steps are in docs/booth.md.
+Every command runs **on the Orin**, in `~/2026-rtss-work-demo`. The full desk guide, with a photo,
+is in docs/booth.md.
+
+### 1. Prepare the desk
+
+1. Connect the laptop and the Orin with the direct Ethernet cable (laptop `192.168.71.1`, Orin
+   `192.168.71.2`). Both are logged in on the desktop, with display `:1`: RViz on the Orin,
+   the CARLA view on the laptop.
+2. Plug the NXP board's power into **P27**. The board is flashed beforehand and boots on its own.
+3. Plug **both** USB leads from the board's **P6** into the Orin:
+   - the **FT232R** serial lead, the island's zenoh link;
+   - the **MCU-LINK**, which resets the island before each act and is used to flash it.
+4. Check the board (about 15 s):
+   ```sh
+   just booth board-check     # leads present, flash = booth image, island on the ROS graph -> "board: HEALTHY"
+   ```
+   If it reports the firmware is not the booth image, flash it. The command asks first and stops
+   the island gateway itself:
+   ```sh
+   just booth board-flash
+   ```
+   After re-plugging the board, run `just booth board-check` again.
+
+### 2. Run an act: one command each
 
 ```sh
-just booth board-check     # the board's leads, its flashed image and its zenoh link
 just booth odd-exit        # the vehicle leaves its ODD, nobody answers: the island's comfortable stop
-just booth hpc-cutoff      # the main computer freezes: the island stops the car
-just booth planner-hang    # Autoware's planning hangs: the island stops the car
-just booth prepare         # bring the booth up ahead, so the next act starts at once
-just booth clean           # stop everything on both hosts
+just booth hpc-cutoff      # the main computer freezes (Autoware + heartbeat): the island stops the car
+just booth planner-hang    # Autoware's planning hangs, the heartbeat lives on: the island stops the car
 ```
+
+Each command runs every step. It runs a preflight on the laptop, the leads, the displays and the
+clocks. It cleans both hosts: stops all demo services and ends dangling processes, but keeps
+CARLA if it is healthy. It brings up the island, Autoware and the CARLA side, retrying once on
+failure. Then it runs the act, printing a cue line per phase, followed by the measured reaction
+and the scenario's verdict:
+
+```
+[1:21] planner running: the car is about to drive   <- the demo screen
+[1:36] FAULT: Autoware's planning frozen; the rest runs on
+[1:36] island: emergency stop, its braking command passes to the car
+[1:39] island: standstill
+result: the island detected the fault 329 ms after the last good input; ...
+[2:47] scenario verdict: PASS
+```
+
+- **Ctrl-C** at any point stops everything on the laptop and the Orin, CARLA included (about
+  40 s).
+- After the act, the booth stays up with the stopped car on screen. Press **Enter** to leave it;
+  the next act cleans up first.
+- Run the acts in any order, one after another. Each starts from a clean state.
+
+### 3. For a timed slot (the 5-minute pitch)
+
+```sh
+just booth prepare         # before the session: everything up and checked (about 1.5 min)
+just booth pitch           # on stage: the hpc-cutoff act; the car drives at ~1:20, stops ~15 s later
+```
+
+Without `prepare`, an act takes about 3 minutes to the stop. From the presenter's laptop:
+`ssh -t jetson@192.168.71.2 'cd 2026-rtss-work-demo && just booth pitch'`.
+
+### 4. Afterwards
+
+```sh
+just booth clean           # stop everything on both hosts, CARLA included
+just booth status          # what is running: units, ports, island nodes, /clock
+```
+
+Each act's evidence goes to `build/demo/<MMDD-HHMMSS>-<act>/` on the Orin. The scenario's results
+go to `~/rtss-runs/` on the laptop, and the logs to `build/booth/<part>.log` on each host
+(`just booth logs <part> -f`).
 
 | profile | command | platform |
 | --- | --- | --- |
