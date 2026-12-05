@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>autoware_ndt_scan_matcher</name>
+  <version>0.0.1</version>
+  <description>Overlay shadow of autoware_ndt_scan_matcher: its launch starts cuda_ndt_matcher (GPU NDT) in the stock node's place; NDT_IMPL=stock runs the stock node.</description>
+  <maintainer email="noreply@example.com">RTSS@Work demo</maintainer>
+  <license>Apache License 2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>cuda_ndt_matcher</exec_depend>
+  <exec_depend>autoware_agnocast_wrapper</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

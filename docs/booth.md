@@ -66,7 +66,8 @@ Each runs every step (tools/booth/demo.sh):
    restarts too.
 3. **Bring-up.** The router comes up, then the island (reset, `/mrm_handler`), Autoware, the
    takeover nodes and RViz. On the laptop, the scenario side, acb (`/clock`) and the chase view
-   follow. A failed bring-up cleans again (CARLA restarts only if it is unhealthy) and retries once.
+   follow. In the chase view, drag to orbit and tilt, scroll to zoom, and right-click or press R
+   to reset the view. A failed bring-up cleans again (CARLA restarts only if it is unhealthy) and retries once.
 4. **The act.** The island is reset and the takeover nodes are fresh. The scenario then runs on
    the laptop, and a cue line marks each phase, timed from the command:
    ```

@@ -1,3 +1,6 @@
 [submodule "third-party/safety-island"]
 	path = third-party/safety-island
 	url = https://github.com/NEWSLabNTU/2026-rtss-safety-island.git
+[submodule "third-party/cuda_ndt_matcher"]
+	path = third-party/cuda_ndt_matcher
+	url = https://github.com/NEWSLabNTU/cuda_ndt_matcher.git

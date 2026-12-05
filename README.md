@@ -19,7 +19,7 @@ booth scripts and the evaluation.
 
 | screen / device | shows |
 | --- | --- |
-| **laptop**: CARLA chase view | the car from behind, with a HUD: the takeover state and its countdown, the island's state with the board's LED colour, speed, control mode, pedals |
+| **laptop**: CARLA chase view | the car from behind, with a HUD: the takeover state and its countdown, the island's state with the board's LED colour, speed, control mode, pedals. Drag to orbit and tilt, scroll to zoom, right-click or R to reset the view |
 | **Orin**: RViz | Autoware's own view, plus the booth overlay: the ODD polygon, a state label, and the island's LED mirrored |
 | **the board**: RGB LED | the island's state, read off the board itself (table below); the CAN LED0 blinks at 1 Hz while the island runs |
 
@@ -129,6 +129,10 @@ then on, it passes only the island's, so the island can stop the car even when t
   The MCU-LINK probe on the same cable flashes and resets the board.
 - The island is the only MRM path: the demo's Autoware overlay does not start Autoware's own
   `mrm_handler` and MRM operators.
+- Localization runs on the Orin's GPU: the overlay's `autoware_ndt_scan_matcher` launch starts
+  [cuda_ndt_matcher](https://github.com/NEWSLabNTU/cuda_ndt_matcher) (same topics, services and
+  parameters) in place of Autoware's NDT. `NDT_IMPL=stock just carla ego-orin` runs the stock NDT
+  instead.
 
 Design: docs/design/carla-island-demo.md. Topic contract: the island's
 `src/safety_island_bringup/launch/safety_island.contract.yaml`.
@@ -139,7 +143,7 @@ Design: docs/design/carla-island-demo.md. Topic contract: the island's
 | --- | --- | --- | --- |
 | hardware | x86_64, NVIDIA GPU with at least 8 GB (tested: RTX 4070 Laptop), at least 150 GB free | NVIDIA AGX Orin, at least 60 GB free (NVMe recommended; the 64 GB eMMC is too small) | NXP MR-CANHUBK344, its DCD-LZ adapter (FT232R serial + MCU-LINK) |
 | OS | Ubuntu 22.04 desktop | JetPack 6.2 (L4T R36.4/36.5, CUDA 12.6, TensorRT 10.3) with the desktop | Zephyr 4.4 (built on the Orin) |
-| software (installed by `setup.sh`) | ROS 2 Humble, Autoware 2.1.0 and 1.5.0, rmw_zenoh_cpp 0.1.11, CARLA 1.0 and 0.9.16, scensim, play_launch | ROS 2 Humble, Autoware 2.1.0 and 1.5.0 (+ prebuilt TensorRT engines), rmw_zenoh_cpp 0.1.11, scensim, play_launch, nano-ros CLI, Zephyr SDK, pyocd 0.44.0 | nano-ros at the revision the island pins |
+| software (installed by `setup.sh`) | ROS 2 Humble, Autoware 2.1.0 and 1.5.0, rmw_zenoh_cpp 0.1.11, CARLA 1.0 and 0.9.16, scensim, play_launch | ROS 2 Humble, Autoware 2.1.0 and 1.5.0 (+ prebuilt TensorRT engines), the GPU NDT ([cuda_ndt_matcher](https://github.com/NEWSLabNTU/cuda_ndt_matcher), built from the submodule in place of Autoware's NDT), rmw_zenoh_cpp 0.1.11, scensim, play_launch, nano-ros CLI, Zephyr SDK, pyocd 0.44.0 | nano-ros at the revision the island pins |
 
 Plus a direct Ethernet cable between the two hosts, and internet access during setup. The full
 list of manual prerequisites (NVIDIA driver, BIOS power settings, GitHub access, cabling) is in
@@ -316,10 +320,11 @@ just eval selftest           # the evaluation tools' selftest
 | `tools/booth/` | `booth.sh`: start, stop and inspect the booth across the three machines |
 | `demo/carla/` | the CARLA side: scenarios, chase view and HUD, RViz config, recipes' helpers (demo/carla/README.md) |
 | `demo/l3/` | the L3 takeover demo, main-computer side: the takeover nodes (`takeover_demo`), contracts, the earlier container setup (demo/l3/README.md) |
-| `demo/host_ws/` | the Autoware overlay: `tier4_system_launch` without Autoware's MRM nodes, the availability gate, the hazard restamp |
+| `demo/host_ws/` | the Autoware overlay: `tier4_system_launch` without Autoware's MRM nodes, `autoware_ndt_scan_matcher` starting the GPU NDT, the availability gate, the hazard restamp |
 | `tools/eval/` | the evaluation: one traced act on the board, timeline merge, analysis, rendering |
 | `tools/models/` | builds and publishes Autoware's TensorRT engines |
 | `third-party/safety-island/` | the safety island (submodule) |
+| `third-party/cuda_ndt_matcher/` | the GPU NDT (submodule), built against Autoware 2.1.0 in its own workspace (`just l3 cuda-ndt`), under the overlay |
 | `docs/` | setup, usage, booth checklist, design, results; `experiments/` holds recorded runs, `slides/` the talk |
 
 ## Related repositories

@@ -17,3 +17,5 @@ AUTOWARE_PREFIX := if AUTOWARE_VERSION == "1.5.0" { "/opt/autoware/1.5.0" } else
 L3_HOST_WS := if AUTOWARE_VERSION == "1.5.0" { "build/l3-host-ws" } else { "build/l3-host-ws-" + AUTOWARE_VERSION }
 # The overlay's packages that belong to the other release (colcon --packages-skip).
 L3_HOST_WS_SKIP := if AUTOWARE_VERSION == "1.5.0" { "autoware_control_launch" } else { "tier4_control_launch" }
+# The GPU NDT's own workspace (just l3 cuda-ndt): install-<AUTOWARE_VERSION>/ in the submodule
+CUDA_NDT := justfile_directory() / "third-party/cuda_ndt_matcher"
