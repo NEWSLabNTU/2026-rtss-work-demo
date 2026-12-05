@@ -13,7 +13,7 @@ needs a terminal left open.
 
 ## Preparing the desk
 
-![The booth table](../slides/figures/booth_table.jpg)
+![The booth table](figures/booth_table.jpg)
 
 Left to right: the laptop (CARLA), the Orin's screen with RViz (Autoware), the keyboard,
 the Orin, and the NXP board beside it. The board is flashed beforehand and keeps its image

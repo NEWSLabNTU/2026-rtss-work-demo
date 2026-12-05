@@ -324,7 +324,7 @@ just eval selftest           # the evaluation tools' selftest
 | `tools/models/` | builds and publishes Autoware's TensorRT engines |
 | `third-party/safety-island/` | the safety island (submodule) |
 | `third-party/autoware/` | the demo's Autoware workspace (submodule, [2026-rtss-autoware](https://github.com/NEWSLabNTU/2026-rtss-autoware)): `tier4_system_launch` without Autoware's MRM nodes, the availability gate, the hazard restamp, and `autoware_ndt_scan_matcher` starting the GPU NDT ([cuda_ndt_matcher](https://github.com/NEWSLabNTU/cuda_ndt_matcher), its submodule). `just l3 host-ws` builds it, then the takeover nodes on top |
-| `docs/` | setup, usage, booth checklist, design, results; `experiments/` holds recorded runs, `slides/` the talk |
+| `docs/` | setup, usage, booth checklist, design, results; `experiments/` holds recorded runs (the talk's slides and videos are in the lab SVN) |
 
 ## Related repositories
 
