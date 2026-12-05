@@ -39,34 +39,86 @@ The LEDs need the island's booth image, which `just booth island-flash` installs
 
 ## The acts
 
-All three run on the same straight road in CARLA's Town01.
+All of them run on the same straight road in CARLA's Town01, one command each (see Usage).
 
-- **Act a: the driver takes over.** The car leaves its ODD. The island raises a takeover request
-  (amber blinking) with a 10 s window. The driver answers, the car goes to manual control and
-  drives on to its goal.
-- **Act b: no driver.** Same road, same ODD exit, but nobody answers. When the 10 s window
-  expires, the island starts a **comfortable stop** (amber steady): it lowers the velocity limit
-  and Autoware brakes the car gently to a standstill (red steady).
-- **Encore: the main computer freezes.** While the car drives, the process that sends the main
-  computer's availability heartbeat to the island is frozen (SIGSTOP). Autoware still looks
-  fine from the inside, but the island sees the heartbeat stop and takes an **emergency stop**
-  on its own (red blinking, then red steady).
+- **`just booth odd-exit`: no driver.** The car leaves its ODD. The island raises a takeover
+  request, the transition demand (amber blinking), with a 10 s window. Nobody answers, so the
+  island starts a **comfortable stop** (amber steady): it lowers the velocity limit, and Autoware
+  brakes the car gently to a standstill (red steady).
+- **`just booth hpc-cutoff`: the main computer freezes.** While the car drives, all of Autoware
+  and its availability heartbeat are frozen (SIGSTOP). The island misses the heartbeat within
+  50 ms and takes an **emergency stop** on its own (red blinking, then red steady). Its braking
+  commands reach the car through the vehicle's command gate.
+- **`just booth planner-hang`: the planner hangs.** Only Autoware's planning is frozen; the
+  heartbeat lives on. The island sees that the trajectory stops advancing (0.3 s) and takes the
+  same emergency stop.
+- **The driver takes over** (by hand): `just booth scenario`, then `just booth takeover` within
+  the 10 s window. The car goes to manual control and drives on.
+
+```mermaid
+stateDiagram-v2
+    [*] --> INIT: boot (blue)
+    INIT --> NORMAL: Autoware's inputs established (green)
+    NORMAL --> TAKEOVER_REQUESTED: ODD exit (amber blinking)
+    TAKEOVER_REQUESTED --> NORMAL: the driver takes over
+    TAKEOVER_REQUESTED --> COMFORTABLE_STOP: 10 s, no response (amber)
+    NORMAL --> EMERGENCY_STOP: heartbeat lost, or trajectory stale (red blinking)
+    COMFORTABLE_STOP --> SUCCEEDED: standstill (red)
+    EMERGENCY_STOP --> SUCCEEDED: standstill (red)
+    COMFORTABLE_STOP --> FAILED: (magenta blinking)
+    EMERGENCY_STOP --> FAILED: (magenta blinking)
+    SUCCEEDED --> [*]: latched until the board resets
+```
 
 ## Architecture
 
+Three machines on the desk, every command run from the Orin:
+
+```mermaid
+flowchart LR
+    PWR(["power"]) -- "P27" --> NXP
+    LAP["<b>Laptop</b> 192.168.71.1<br/>x86_64, RTX 4070<br/>CARLA 1.0, scensim, acb_bridge"]
+    ORIN["<b>AGX Orin</b> 192.168.71.2<br/>JetPack 6.2<br/>Autoware 2.1.0, takeover nodes"]
+    NXP["<b>NXP MR-CANHUBK344</b><br/>S32K344<br/>the safety island"]
+    LAP <-- "direct Ethernet<br/>ROS 2 over rmw_zenoh" --> ORIN
+    ORIN <-- "USB: FT232R serial, 921,600 Bd<br/>zenoh-pico link" --> NXP
+    ORIN -- "USB: MCU-LINK (SWD)<br/>reset, flash, health check" --> NXP
+    LAP --- LD[/"display :1<br/>CARLA chase view + HUD"/]
+    ORIN --- OD[/"display :1<br/>RViz + booth overlay"/]
 ```
- laptop (x86_64, 192.168.71.1)                 AGX Orin (192.168.71.2)                        NXP MR-CANHUBK344
-+-----------------------------------+        +---------------------------------------+      +-------------------------+
-| CARLA 1.0 server (Town01_Opt)     |        | zenoh router :7447                    |      | safety island           |
-| scensim: SSv2 scenario side       |        | Autoware 2.1.0 (CenterPoint LiDAR),   |      | Zephyr + nano-ros       |
-| acb_bridge + vehicle agent        |        |   its stock MRM nodes disabled        |      | mrm_handler             |
-|   (publishes /clock, sensors)     |Ethernet| takeover nodes: availability gate,    |serial| comfortable stop op.    |
-| zenoh router (linked to Orin's)   |<------>|   ODD monitor, takeover HMI, viz      |<---->| emergency stop op.      |
-| chase view + HUD on display :1    | rmw_   | island gateway router :7449           | zenoh| RGB LED, SW1/SW2        |
-|                                   | zenoh  | RViz on display :1                    | -pico|                         |
-+-----------------------------------+        +---------------------------------------+ 921600+-------------------------+
-                                                                                  (FT232R on P6; MCU-LINK for flash/reset)
+
+What talks to what (ROS 2 domain 10; the island's topics are those of its contract):
+
+```mermaid
+flowchart LR
+    subgraph LAPTOP["Laptop"]
+        CARLA["CARLA 1.0<br/>Town01"]
+        SIM["scensim<br/>OpenSCENARIO scenario"]
+        ACB["acb_bridge + vehicle agent<br/>sensors, /clock"]
+        ARB["cmd_arbiter<br/>the vehicle's command gate"]
+    end
+    subgraph ORIN["AGX Orin"]
+        AW["Autoware 2.1.0<br/>its own MRM nodes off"]
+        TK["takeover nodes<br/>availability gate, ODD monitor,<br/>takeover HMI, trajectory tick"]
+        ACT["fault injector<br/>rtss-act"]
+    end
+    subgraph BOARD["NXP board"]
+        SI["safety island<br/>Zephyr + nano-ros:<br/>mrm_handler, comfortable stop,<br/>emergency stop, LED"]
+    end
+    SIM -- "spawns, judges" --> CARLA
+    CARLA <--> ACB
+    ACB -- "sensors, /clock,<br/>vehicle status" --> AW
+    AW -- "/control/command/*" --> ARB
+    ARB -- "commands that pass" --> ACB
+    TK -- "/system/operation_mode/availability (100 Hz),<br/>/si/in/trajectory_tick" --> SI
+    SI -- "comfortable stop:<br/>velocity limit" --> AW
+    SI -- "/system/fail_safe/mrm_state,<br/>/system/emergency/*" --> ARB
+    SIM -. "fault trigger (UDP)" .-> ACT
+    ACT -. "SIGSTOP" .-> AW
 ```
+
+The command gate passes Autoware's commands until the island reports an emergency stop. From
+then on, it passes only the island's, so the island can stop the car even when the Orin is frozen.
 
 - **Laptop to Orin:** a direct Ethernet cable, static addresses `192.168.71.1` (laptop) and
   `192.168.71.2` (Orin). Autoware, the takeover nodes and the vehicle bridge talk ROS 2 over
@@ -157,6 +209,24 @@ is in docs/booth.md.
    After re-plugging the board, run `just booth board-check` again.
 
 ### 2. Run an act: one command each
+
+```mermaid
+flowchart TD
+    CMD(["just booth odd-exit | hpc-cutoff | planner-hang"]) --> PRE["1 preflight<br/>laptop, both USB leads, displays,<br/>clocks, laptop checkout"]
+    PRE --> FRESH{"booth prepared,<br/>unused, healthy?"}
+    FRESH -- yes --> ACTN
+    FRESH -- no --> CLEAN["2 clean<br/>stop every rtss-* unit on both hosts,<br/>thaw, end dangling processes;<br/>keep CARLA if healthy"]
+    CLEAN --> UP["3 bring-up<br/>router, island, Autoware, takeover nodes,<br/>RViz, scenario side, acb, view"]
+    UP -- "fails" --> RETRY["clean everything, CARLA included,<br/>bring up once more"]
+    RETRY --> ACTN
+    UP -- healthy --> ACTN["4 the act<br/>island reset, scenario on the laptop,<br/>a cue line per phase"]
+    ACTN --> RES["5 result and verdict"]
+    RES --> HOLD{"Enter or Ctrl-C"}
+    HOLD -- Enter --> LEAVE(["booth stays up;<br/>the next act cleans it"])
+    HOLD -- Ctrl-C --> DOWN(["everything stopped<br/>on both hosts"])
+```
+
+Ctrl-C at any step goes straight to "everything stopped".
 
 ```sh
 just booth odd-exit        # the vehicle leaves its ODD, nobody answers: the island's comfortable stop
