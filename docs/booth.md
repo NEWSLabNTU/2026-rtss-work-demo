@@ -54,7 +54,13 @@ Every command runs on the **Orin**, in `~/2026-rtss-work-demo` (or over
 just booth odd-exit       # the vehicle leaves its ODD, nobody answers: the island's comfortable stop
 just booth hpc-cutoff     # the main computer freezes: the island stops the car (also: just booth pitch)
 just booth planner-hang   # Autoware's planning hangs: the island stops the car
+just booth loop           # the three in turn, round after round, no Enter between (Ctrl-C ends it)
+just booth loop odd-exit  # one act, over and over
 ```
+
+The loop shows each stopped car for 15 s (`DEMO_LOOP_PAUSE`), then cleans up and starts the next
+act. Each act's scenario ends 10 s (simulated) after the car stops (`BOOTH_END_HOLD`), so the verdict
+follows the stop.
 
 Each runs every step (tools/booth/demo.sh):
 

@@ -22,6 +22,10 @@ hpc-cutoff:
 planner-hang:
     tools/booth/demo.sh planner-hang
 
+# The acts in a loop, no Enter between them (default: all three); Ctrl-C ends it.
+loop *acts:
+    tools/booth/demo.sh loop {{acts}}
+
 # Everything up and checked, no act: the next act starts at once (before a session).
 prepare:
     tools/booth/demo.sh prepare

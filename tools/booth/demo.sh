@@ -7,6 +7,9 @@
 #                          the island alone brings the car to a stop (S1)
 #   demo.sh planner-hang   Autoware's planning freezes while the rest runs on; the
 #                          island sees the trajectory stop advancing and stops the car (S3b)
+#   demo.sh loop [act...]  the acts one after another, round after round, no Enter between
+#                          them (default: odd-exit hpc-cutoff planner-hang); each shows its
+#                          stopped car for DEMO_LOOP_PAUSE s (default 15); Ctrl-C ends it
 #   demo.sh prepare        everything up and checked, no act: the next act starts at once
 #   demo.sh clean          stop everything on both hosts, end dangling processes
 #   demo.sh board-check    the safety island's health: USB leads, firmware, the zenoh link
@@ -242,7 +245,7 @@ print(f'result: incomplete (see {sys.argv[1]})' if d is None or b is None else
 E
   fi
   rm -f "$PAUSE"
-  say "the scenario runs to its end for its verdict (up to 2 min; Ctrl-C stops all but CARLA)"
+  say "the scenario runs to its end for its verdict (about ${BOOTH_END_HOLD:-10} s; Ctrl-C stops all but CARLA)"
   local t=0; while alive laptop scenario && [ $t -lt 150 ]; do sleep 3; t=$((t + 3)); done
   local rc; rc=$(on laptop "cat build/booth/scenario.rc 2>/dev/null")
   cue "scenario verdict: $([ "$rc" = 0 ] && echo PASS || echo "FAIL (exit ${rc:-none}; see just booth logs scenario)")"
@@ -284,8 +287,31 @@ board_check() {
   [ $ok = 1 ] && say "board: HEALTHY" || { say "board: NOT READY"; return 1; }
 }
 
+# loop [act...]: each act as its own demo.sh (its own state, clean-up and Ctrl-C
+# teardown); Ctrl-C reaches the running act, which tears down, and the loop ends with it.
+loop() {
+  local acts=("$@") round=0 a rc stopping=""
+  [ ${#acts[@]} -gt 0 ] || acts=(odd-exit hpc-cutoff planner-hang)
+  for a in "${acts[@]}"; do
+    case "$a" in odd-exit|hpc-cutoff|planner-hang) ;; *) die "loop: no act '$a' (odd-exit hpc-cutoff planner-hang)" ;; esac
+  done
+  trap 'stopping=1' INT TERM   # the act in front does the teardown
+  while :; do
+    round=$((round + 1))
+    for a in "${acts[@]}"; do
+      say "loop round $round: $a"
+      DEMO_HOLD=0 bash "$0" "$a" < /dev/null; rc=$?
+      [ -n "$stopping" ] || [ $rc = 130 ] && { say "loop stopped"; exit 130; }
+      [ $rc = 0 ] || say "loop: $a exited $rc; going on"
+      local t=0; while [ $t -lt "${DEMO_LOOP_PAUSE:-15}" ] && [ -z "$stopping" ]; do sleep 1; t=$((t + 1)); done
+      [ -z "$stopping" ] || { teardown; }
+    done
+  done
+}
+
 case "${1:-}" in
   odd-exit|hpc-cutoff|planner-hang) act "$1" ;;
+  loop) shift; loop "$@" ;;
   prepare) preflight; clean keep-carla; bringup; say "prepared: the next act starts at once" ;;
   clean) clean; say "clean" ;;
   board-check) board_check ;;

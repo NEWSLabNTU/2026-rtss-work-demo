@@ -182,6 +182,7 @@ Every command runs on the Orin, in `~/2026-rtss-work-demo`.
    just booth odd-exit        # the car leaves its ODD, nobody answers: comfortable stop
    just booth hpc-cutoff      # the main computer freezes: emergency stop
    just booth planner-hang    # Autoware's planning hangs: emergency stop
+   just booth loop            # all three, round after round, until Ctrl-C
    ```
    ```
    [1:21] planner running: the car is about to drive
@@ -189,7 +190,7 @@ Every command runs on the Orin, in `~/2026-rtss-work-demo`.
    [1:36] island: emergency stop, its braking command passes to the car
    [1:39] island: standstill
    result: the island detected the fault 329 ms after the last good input; ...
-   [2:47] scenario verdict: PASS
+   [1:52] scenario verdict: PASS
    ```
 5. To see the island's messages as they happen, run `just booth island-watch` in a second
    terminal.

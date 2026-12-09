@@ -318,7 +318,7 @@ scenario_prep() {
 scenario_start() {
   stop laptop scenario
   on laptop "rm -f build/booth/scenario.rc"
-  start laptop scenario - bash tools/booth/laptop_scenario.sh "$1" "$ORIN_IP" "$ACT_PORT"
+  start laptop scenario - bash tools/booth/laptop_scenario.sh "$1" "$ORIN_IP" "$ACT_PORT" "${BOOTH_END_HOLD:-10}"
 }
 # scenario_wait: until rtss-scenario ends; returns the scenario's exit code.
 scenario_wait() {
