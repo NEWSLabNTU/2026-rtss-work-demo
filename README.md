@@ -190,7 +190,7 @@ Every command runs on the Orin, in `~/2026-rtss-work-demo`.
    [1:36] island: emergency stop, its braking command passes to the car
    [1:39] island: standstill
    result: the island detected the fault 329 ms after the last good input; ...
-   [1:52] scenario verdict: PASS
+   [1:55] scenario verdict: PASS
    ```
 5. To see the island's messages as they happen, run `just booth island-watch` in a second
    terminal.
